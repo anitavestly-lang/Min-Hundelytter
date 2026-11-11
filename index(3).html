@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#28163b">
+<title>Min Hundelytter · prøveversion 2</title>
+<style>
+:root{color-scheme:dark;--bg:#170f23;--panel:#2b1b3c;--panel2:#372549;--ink:#fff9ff;--muted:#e3d9ed;--accent:#e7a2df;--accent2:#b7e5db;--border:#695779}
+*{box-sizing:border-box}html{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}body{margin:0;color:var(--ink);background:radial-gradient(ellipse at 80% 0%,#412657 0%,var(--bg) 52%);font-size:18px;line-height:1.45;min-height:100vh}
+main{max-width:700px;margin:0 auto;padding:24px 16px 46px}header{text-align:center;padding:6px 0 20px}h1{font-size:clamp(32px,7vw,44px);line-height:1.12;margin:10px 0}h2{font-size:25px;margin:0 0 10px}p{margin:9px 0 16px}.sub{font-size:17px;color:var(--muted)}.paw{font-size:34px}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:20px;padding:20px;margin:0 0 16px;box-shadow:0 6px 20px #10071b30}.soft{background:var(--panel2)}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 16px}.tabs button{font-size:18px;padding:16px 8px;border:2px solid var(--border);background:var(--panel);color:#fff;border-radius:16px;font-weight:750}.tabs button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:#20112b}
+label{font-weight:750;display:block;margin:14px 0 7px}input{background:#1e142a;border:2px solid #9981a9;color:#fff;border-radius:12px;width:100%;font:inherit;padding:15px 13px;font-size:21px;min-width:0}input:focus{outline:3px solid var(--accent)}input::placeholder{color:#baabc8}
+.btn{width:100%;display:block;margin:10px 0;background:var(--accent);color:#24132c;border:0;border-radius:14px;padding:16px 14px;min-height:58px;font-size:21px;font-weight:800;cursor:pointer}.btn.secondary{background:transparent;color:#fff;border:2px solid #a78cb9}.btn.stop{background:#f3b9b4;color:#3b1617}.btn:disabled{opacity:.45;cursor:not-allowed}.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px}.duo .btn{font-size:16px;padding:12px 8px}
+.hint{font-size:16px;color:var(--muted)}.fine{font-size:14px;color:#d2c3de}.status{border:2px solid var(--border);background:#1e1529;padding:14px;border-radius:14px;font-size:20px;font-weight:700;min-height:68px;display:flex;align-items:center;gap:12px}.dot{width:14px;height:14px;border-radius:100%;background:#c9b4d5;flex:none}.dot.on{background:#79e0b1;box-shadow:0 0 0 5px #79e0b12b}.dot.warn{background:#ffca80}.dot.err{background:#ff8b8b}
+#player{width:100%;height:55px;margin:12px 0;background:var(--panel2);border-radius:14px}.hidden{display:none!important}details{margin-top:14px}summary{font-weight:800;cursor:pointer;padding:10px 0}hr{border:0;border-top:1px solid var(--border);margin:18px 0}footer{font-size:14px;color:var(--muted);text-align:center;padding:6px 10px}button:focus-visible{outline:3px solid white;outline-offset:3px}
+@media(max-width:390px){main{padding:15px 10px}.panel{padding:15px}.tabs button{font-size:16px}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="paw" aria-hidden="true">🐾</div><h1>Min Hundelytter</h1><div class="sub">Kun lyd · SIM-kortets mobildata · Prøveversion 2</div></header>
+<section class="panel soft hidden" id="httpsWarning" aria-live="polite"><h2>⚠️ Internetadresse mangler</h2><p>For at forbinde to telefoner skal Hundelytteren åbnes fra en sikker HTTPS-adresse, fx GitHub Pages. En downloadet HTML-fil er ikke nok til at afprøve forbindelsen på begge telefoner.</p></section>
+<div class="tabs" role="tablist" aria-label="Vælg hvad telefonen skal gøre">
+<button id="homeTab" role="tab" type="button" aria-selected="true">🏠 Telefon hjemme</button>
+<button id="listenTab" role="tab" type="button" aria-selected="false">🔊 Jeg lytter</button>
+</div>
+<section class="panel" aria-label="Lyttekode">
+<h2>Din private lyttekode</h2>
+<p class="hint">Brug <strong>samme kode på begge telefoner.</strong> Hold den hemmelig, så ingen andre kan lytte.</p>
+<label for="accessCode">Lyttekode</label>
+<input id="accessCode" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" aria-describedby="codeInfo">
+<div id="codeInfo" class="hint">12 tegn. Koden bruges til forbindelsen, ikke SIM-nummeret.</div>
+<div class="duo">
+<button class="btn secondary" type="button" id="copyCode">Kopiér kode</button>
+<button class="btn secondary" type="button" id="makeCode">Ny kode</button>
+</div>
+</section>
+<section class="panel" id="homePanel" role="tabpanel" aria-label="Telefon hjemme">
+<h2>🏠 Telefonen hjemme</h2>
+<p>Brug telefonens <strong>SIM-kort med mobildata</strong>. Slå Wi-Fi fra, hvis du vil bruge mobilnettet.</p>
+<p class="hint">Mikrofonen starter kun, når du trykker her. Hvis du slukker skærmen eller skifter væk fra siden, stopper mikrofonen for at spare strøm. Du kan ikke lytte, mens den er stoppet.</p>
+<button id="startHome" class="btn" type="button">🎤 START LYTTEN HJEMME</button>
+<button id="stopHome" class="btn stop hidden" type="button">■ STOP MIKROFON</button>
+<hr>
+<p class="hint">På din anden telefon kan du nøjes med at åbne et privat link i browseren. Du skal ikke installere Hundelytteren der.</p>
+<button id="shareListen" class="btn secondary" type="button">🔗 DEL MIT PRIVATE LYTTELINK</button>
+<p class="fine">Linket indeholder lyttekoden. Send det kun til dig selv. Mikrofonen kan først høres, når du har startet den på hjemmetelefonen.</p>
+</section>
+<section class="panel hidden" id="listenPanel" role="tabpanel" aria-label="Lyt udefra">
+<h2>🔊 Hør dine hunde</h2>
+<p>Åbn dit private lyttelink på Samsung eller iPhone. Tryk derefter på knappen. <strong>Ingen opkald</strong> og intet kamera.</p>
+<button id="startListen" class="btn" type="button">▶ HØR MINE HUNDE</button>
+<button id="stopListen" class="btn stop hidden" type="button">■ STOP MED AT LYTTE</button>
+<div id="audioBox" class="hidden">
+<label for="player">Lyden fra hjemmet</label>
+<audio id="player" controls autoplay playsinline></audio>
+<button id="playAudio" class="btn secondary" type="button">🔊 AFSPIL LYD</button>
+</div>
+</section>
+<section class="panel soft" aria-live="polite" aria-atomic="true">
+<h2>Forbindelse</h2><div class="status"><span id="statusDot" class="dot"></span><span id="statusText">Klar. Mikrofonen er slukket.</span></div>
+</section>
+<section class="panel">
+<details id="settings"><summary>⚙️ Indstillinger – ret SIM-nummer</summary>
+<label for="simNumber">SIM-kortets telefonnummer</label>
+<input id="simNumber" type="tel" inputmode="tel" autocomplete="off" placeholder="Skriv nummeret her">
+<p class="hint">Nummeret er kun en gemt oplysning. Lyden sendes via SIM-kortets mobildata, ikke ved at ringe til nummeret.</p>
+<button id="saveSettings" type="button" class="btn secondary">Gem telefonnummer</button>
+<hr>
+<p class="hint">Du kan også gemme dine indstillinger i en fil og hente dem ind igen, fx når du skifter SIM-kort.</p>
+<button id="exportSettings" type="button" class="btn secondary">Gem indstillingsfil</button>
+<label for="importSettings">Åbn indstillingsfil</label>
+<input id="importSettings" type="file" accept="application/json,.json" style="font-size:16px">
+<p class="fine">Filen kan indeholde din private lyttekode. Del den ikke offentligt, og læg den ikke på GitHub.</p>
+</details>
+</section>
+<footer>Kun lyd · Ingen optagelser gemmes · Synlig mikrofontilladelse · Ikke en indbrudsalarm<br>Forbindelsen bruger en ekstern tjeneste til at finde den anden telefon og kan fejle på visse mobilnet. Brug kun på egne eller samtykkende personers enheder.</footer>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" defer></script>
+<script>
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id);
+const storageKey='min_hundelytter_v2';
+const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+let cfg={sim_telefonnummer:'',adgangskode:''};
+let role='home',peer=null,mic=null,dataConn=null,mediaCalls=new Map(),active=false,stopping=false;
+let homePeerId='',activeKey='';
+function randomCode(){const a=new Uint8Array(12);crypto.getRandomValues(a);return Array.from(a,n=>chars[n%chars.length]).join('').replace(/(.{4})/g,'$1-').replace(/-$/,'');}
+function normalizedCode(code){return String(code||'').toUpperCase().replace(/[^A-Z2-9]/g,'');}
+function readableCode(code){return normalizedCode(code).replace(/(.{4})(?=.)/g,'$1-');}
+function save(){cfg.sim_telefonnummer=$('simNumber').value.trim();cfg.adgangskode=readableCode($('accessCode').value);localStorage.setItem(storageKey,JSON.stringify(cfg));}
+function load(){try{const old=JSON.parse(localStorage.getItem(storageKey)||localStorage.getItem('min_hundelytter_v1')||'{}');if(old&&typeof old==='object'){cfg.sim_telefonnummer=String(old.sim_telefonnummer||'');cfg.adgangskode=String(old.adgangskode||'');}}catch{}if(normalizedCode(cfg.adgangskode).length!==12)cfg.adgangskode=randomCode();$('simNumber').value=cfg.sim_telefonnummer;$('accessCode').value=readableCode(cfg.adgangskode);save();}
+function status(text,state='off'){$('statusText').textContent=text;$('statusDot').className='dot '+(state==='on'?'on':state==='warn'?'warn':state==='error'?'err':'');}
+function ui(){ $('homeTab').setAttribute('aria-selected',String(role==='home'));$('listenTab').setAttribute('aria-selected',String(role==='listen'));$('homePanel').classList.toggle('hidden',role!=='home');$('listenPanel').classList.toggle('hidden',role!=='listen');$('startHome').classList.toggle('hidden',active&&role==='home');$('stopHome').classList.toggle('hidden',!active||role!=='home');$('startListen').classList.toggle('hidden',active&&role==='listen');$('stopListen').classList.toggle('hidden',!active||role!=='listen');$('accessCode').disabled=active;$('makeCode').disabled=active;$('importSettings').disabled=active;}
+function stopAll(message='Stoppet. Mikrofonen er slukket.'){
+ if(stopping)return;stopping=true;active=false;
+ const oldPeer=peer;peer=null;
+ for(const call of mediaCalls.values()){try{call.close();}catch{}}
+ mediaCalls.clear();
+ try{if(dataConn)dataConn.close();}catch{}dataConn=null;
+ try{if(oldPeer&&!oldPeer.destroyed)oldPeer.destroy();}catch{}
+ if(mic){for(const track of mic.getTracks()){try{track.stop();}catch{}}mic=null;}
+ const a=$('player');a.pause();a.srcObject=null;$('audioBox').classList.add('hidden');
+ ui();status(message);stopping=false;
+}
+function showError(err){const name=String(err?.type||err?.name||'');const msg=String(err?.message||'');
+ const names={'NotAllowedError':'Mikrofonen blev ikke tilladt. Åbn telefonens tilladelser.','NotFoundError':'Der blev ikke fundet en mikrofon.','peer-unavailable':'Hjemmetelefonen er ikke aktiv eller er gået i dvale.','network':'Forbindelsen til internettet virker ikke.','unavailable-id':'Lyttekoden er allerede aktiv på en anden hjemmetelefon.','browser-incompatible':'Denne browser understøtter ikke lydforbindelsen.','NotReadableError':'Mikrofonen er optaget af en anden app.'};
+ stopAll(names[name]||('Fejl i forbindelsen: '+(msg||name||'ukendt fejl')));$('statusDot').classList.add('err');}
+async function idFromKey(key){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('min-hundelytter-v1:'+key));return 'hundelytter-'+Array.from(new Uint8Array(b)).slice(0,16).map(n=>n.toString(16).padStart(2,'0')).join('');}
+function readyToStart(){if(!window.Peer)throw new Error('Lydforbindelsen kunne ikke indlæses. Kontrollér mobildata og prøv igen.');if(role==='home' && (!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia))throw new Error('Mikrofonen kræver en sikker HTTPS-side. Åbn appen fra dens GitHub Pages-link.');const k=normalizedCode($('accessCode').value);if(k.length!==12||![...k].every(c=>chars.includes(c)))throw new Error('Brug en gyldig lyttekode med 12 tegn.');save();return k;}
+async function startHome(){if(active)return;try{
+ const key=readyToStart();activeKey=key;status('Beder om adgang til mikrofon ...','warn');
+ mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true,channelCount:1},video:false});
+ active=true;ui();homePeerId=await idFromKey(key);
+ peer=new Peer(homePeerId,{debug:1});
+ peer.on('open',()=>status('Mikrofon tændt. Venter på din anden telefon.','on'));
+ peer.on('connection',conn=>{
+  let accepted=false;let call=null;
+  conn.on('data',msg=>{
+   if(accepted)return;
+   if(msg&&msg.type==='hello'&&msg.key===activeKey&&mic&&active){
+    accepted=true;conn.send({type:'ready'});
+    try{call=peer.call(conn.peer,mic);if(!call)throw new Error('Lydforbindelsen kunne ikke åbnes.');mediaCalls.set(conn.peer,call);status('Der lyttes til hundene fra din anden telefon.','on');
+    call.on('close',()=>{mediaCalls.delete(conn.peer);if(active)status('Mikrofon tændt. Venter på din anden telefon.','on')});
+    call.on('error',()=>{mediaCalls.delete(conn.peer);try{conn.close();}catch{}});
+    }catch(e){try{conn.close();}catch{}status('Kunne ikke starte lyd til den anden telefon.','warn');}
+   }else{conn.close();}
+  });
+  conn.on('close',()=>{if(call){try{call.close();}catch{}}mediaCalls.delete(conn.peer);if(active)status('Mikrofon tændt. Venter på din anden telefon.','on')});
+ });
+ peer.on('disconnected',()=>{if(active)status('Mobilforbindelsen er afbrudt. Kontrollér internet.','warn')});
+ peer.on('error',showError);
+ }catch(e){showError(e);}}
+async function startListen(){if(active)return;try{
+ const key=readyToStart();activeKey=key;homePeerId=await idFromKey(key);active=true;ui();status('Opretter forbindelse til hjemmet ...','warn');
+ peer=new Peer(undefined,{debug:1});
+ peer.on('call',call=>{
+  if(!active||call.peer!==homePeerId){call.close();return;}
+  mediaCalls.set(call.peer,call);
+  call.on('stream',async stream=>{
+   const a=$('player');a.srcObject=stream;$('audioBox').classList.remove('hidden');
+   status('Lyden er forbundet. Tryk Afspil lyd, hvis du ikke hører noget.','on');
+   try{await a.play();}catch{status('Forbundet. Tryk på AFSPIL LYD for at høre hundene.','warn');}
+  });
+  call.on('close',()=>{mediaCalls.delete(call.peer);if(active)stopAll('Forbindelsen til hjemmet er afsluttet.')});
+  call.on('error',showError);
+  call.answer();
+ });
+ peer.on('open',()=>{
+  dataConn=peer.connect(homePeerId,{reliable:true});
+  dataConn.on('open',()=>{dataConn.send({type:'hello',key:activeKey});status('Forbundet. Venter på lyd fra hjemmet ...','warn')});
+  dataConn.on('data',msg=>{if(msg&&msg.type==='ready')status('Adgang godkendt. Venter på mikrofon ...','warn')});
+  dataConn.on('close',()=>{if(active)stopAll('Hjemmetelefonen er afbrudt eller gået i dvale.')});
+  dataConn.on('error',showError);
+ });
+ peer.on('error',showError);peer.on('disconnected',()=>{if(active)status('Netværket er afbrudt.','warn')});
+ }catch(e){showError(e);}}
+function setRole(next){stopAll();role=next;ui();status(next==='home'?'Klar på hjemmetelefonen. Mikrofonen er slukket.':'Klar til at lytte. Ingen opkald nødvendigt.');}
+$('homeTab').addEventListener('click',()=>setRole('home'));
+$('listenTab').addEventListener('click',()=>setRole('listen'));
+$('startHome').addEventListener('click',startHome);
+$('stopHome').addEventListener('click',()=>stopAll());
+$('startListen').addEventListener('click',startListen);
+$('stopListen').addEventListener('click',()=>stopAll());
+$('playAudio').addEventListener('click',async()=>{try{await $('player').play();status('Lyden afspilles.','on');}catch{status('Kan ikke afspille. Prøv afspilningsknappen i lydfeltet.','warn')}});
+$('makeCode').addEventListener('click',()=>{$('accessCode').value=randomCode();save();status('Ny privat kode er oprettet. Brug samme kode på den anden telefon.');});
+$('shareListen').addEventListener('click',async()=>{
+  const code=normalizedCode($('accessCode').value);
+  if(code.length!==12){status('Skriv først en gyldig lyttekode.','error');return;}
+  if(location.protocol!=='https:'){status('Lyttelinket virker først, når Hundelytteren ligger på en HTTPS-hjemmeside.','warn');return;}
+  save();const url=new URL(location.href);url.search='';url.hash='lyt='+encodeURIComponent(code);
+  const link=url.toString();
+  try{if(navigator.share){await navigator.share({title:'Mit private lyttelink',text:'Mit Hundelytter-link. Kun til mig selv.',url:link});status('Lyttelinket er klar til at blive åbnet på din anden telefon.');}
+  else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(link);status('Privat lyttelink kopieret. Send det til din anden telefon.');}
+  else{window.prompt('Kopiér linket til din anden telefon:',link);status('Brug det private lyttelink på din anden telefon.');}}
+  catch(e){if(e?.name!=='AbortError')status('Deling mislykkedes. Prøv igen.','warn');}
+});
+$('copyCode').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(readableCode($('accessCode').value));status('Lyttekoden er kopieret.')}catch{status('Markér og kopiér koden i feltet ovenfor.','warn')}});
+$('accessCode').addEventListener('change',()=>{$('accessCode').value=readableCode($('accessCode').value);save();});
+$('saveSettings').addEventListener('click',()=>{save();status('SIM-nummeret er gemt på denne telefon.');});
+$('exportSettings').addEventListener('click',()=>{
+ save();const data=JSON.stringify({version:1,sim_telefonnummer:cfg.sim_telefonnummer,adgangskode:cfg.adgangskode},null,2);
+ const link=document.createElement('a');const url=URL.createObjectURL(new Blob([data],{type:'application/json'}));link.href=url;link.download='min-hundelytter-indstillinger.json';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);status('Indstillingsfilen er gemt. Hold den privat.');
+});
+$('importSettings').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;try{const obj=JSON.parse(await file.text());if(typeof obj.sim_telefonnummer!=='string'||typeof obj.adgangskode!=='string'||(obj.adgangskode&&normalizedCode(obj.adgangskode).length!==12))throw Error();stopAll();$('simNumber').value=obj.sim_telefonnummer;$('accessCode').value=obj.adgangskode?readableCode(obj.adgangskode):readableCode(cfg.adgangskode);save();status('Indstillingerne er hentet fra filen.');}catch{status('Filen kunne ikke læses. Brug en gyldig indstillingsfil.','error')}finally{e.target.value='';}});
+// Batterihensyn og privatliv: stop al mikrofonlyd og WebRTC ved lås/skift væk.
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&active)stopAll('Sat i dvale. Start manuelt igen for at lytte.');});
+window.addEventListener('pagehide',()=>{if(active)stopAll();});
+load();
+// Ved et privat lyttelink bruges kun webbrowseren på telefonen, der lytter.
+try{const match=/^#lyt=([A-Z2-9-]{12,20})$/i.exec(location.hash);if(match){const imported=normalizedCode(match[1]);if(imported.length===12&&[...imported].every(c=>chars.includes(c))){role='listen';$('accessCode').value=readableCode(imported);save();history.replaceState(null,'',location.pathname+'?lyt=1');}}else if(new URLSearchParams(location.search).has('lyt'))role='listen';}catch{}
+$('httpsWarning').classList.toggle('hidden',location.protocol==='https:');
+ui();
+})();
+</script>
+</body>
+</html>
