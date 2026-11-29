@@ -1,0 +1,180 @@
+name: Byg Hundelytter Envejs Test
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-envejs-test.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Klargør eksisterende app uden at ændre originalen
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          old = Path('.github/workflows/build-native.yml').read_text().splitlines()
+          start = old.index('      - name: Opret Android-app') + 2
+          end = old.index('      - name: Byg APK', start)
+          assert old[start-1] == '        run: |'
+          assert all(not line.strip() or line.startswith('          ') for line in old[start:end])
+          Path('/tmp/hundelytter-original.sh').write_text('\n'.join(line[10:] for line in old[start:end])+'\n')
+          PY
+          bash /tmp/hundelytter-original.sh
+      - name: Tilføj separat envejs-lyttetilstand
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          base = Path('native/app')
+          java = base / 'src/main/java/dk/hundelytter/nativeaudio'
+          def replace(s, old, new):
+              if s.count(old) != 1:
+                  raise RuntimeError('Originalen er ændret; kan ikke anvende testændring: ' + old[:100])
+              return s.replace(old, new, 1)
+          p = base / 'build.gradle'
+          s = p.read_text()
+          s = replace(s, "applicationId 'dk.hundelytter.nativeaudio'", "applicationId 'dk.hundelytter.nativeaudio.envejs'")
+          s = replace(s, 'versionCode 1', 'versionCode 3')
+          s = replace(s, "versionName '1.0'", "versionName '3.0-test'")
+          p.write_text(s)
+          p = base / 'src/main/AndroidManifest.xml'
+          s = p.read_text()
+          s = replace(s, '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>', '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>\n<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>')
+          s = replace(s, 'android:label="Hundelytter Native"', 'android:label="Hundelytter Envejs Test"')
+          s = replace(s, 'android:foregroundServiceType="microphone"', 'android:foregroundServiceType="microphone|mediaPlayback" android:stopWithTask="false"')
+          p.write_text(s)
+          p = java / 'MainActivity.java'
+          s = p.read_text()
+          s = replace(s, 'title.setText("Min Hundelytter")', 'title.setText("Min Hundelytter – test")')
+          s = replace(s, 'Hjemmetelefon. Aktivér kun med alles samtykke. En synlig notifikation viser, at monitoren er klar. Lyd aktiveres kun under den lokalt godkendte periode. Udløber efter 4 timer.', 'Vælg telefonens rolle. Hjemme: sender kun lyd, med alles samtykke. Ude: modtager kun lyd. Aktiv status vises i en fast notifikation. Stop lokalt når som helst. Udløber efter 4 timer.')
+          s = replace(s, 'arm.setOnClickListener(v->arm());', 'arm.setOnClickListener(v->arm(false));\nButton listen=new Button(this);listen.setText("JEG LYTTER – START");l.addView(listen);listen.setOnClickListener(v->arm(true));')
+          s = replace(s, 'stop.setText("STOP MONITOR")', 'stop.setText("STOP FORBINDELSE")')
+          s = replace(s, 'void arm(){', 'void arm(boolean listening){')
+          s = replace(s, 'if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)', 'if(!listening&&checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)')
+          s = replace(s, 'new AlertDialog.Builder(this).setTitle("Godkend monitor i 4 timer")', 'if(listening){launch(k,true);return;}\nnew AlertDialog.Builder(this).setTitle("Godkend monitor i 4 timer")')
+          s = replace(s, 'getPreferences(0).edit().putString("code",k).apply();Intent i=new Intent(this,Monitor.class).putExtra("code",k);if(Build.VERSION.SDK_INT>=26)startForegroundService(i);else startService(i);', 'launch(k,false);')
+          s = replace(s, 'protected void onResume()', 'void launch(String k,boolean listening){getPreferences(0).edit().putString("code",k).apply();Intent i=new Intent(this,Monitor.class).putExtra("code",k).putExtra("listening",listening);if(Build.VERSION.SDK_INT>=26)startForegroundService(i);else startService(i);}\nprotected void onResume()')
+          p.write_text(s)
+          p = java / 'Monitor.java'
+          s = p.read_text()
+          s = replace(s, 'String key,peerId,failure;', 'String key,peerId,failure,targetId; boolean listening=false,receivedAudio=false; long listenStarted=0;')
+          s = replace(s, '.setContentTitle("Hundelytter aktiv – lydmonitor")', '.setContentTitle(listening?"Hundelytter aktiv – modtager lyd":"Hundelytter aktiv – lydmonitor")')
+          s = replace(s, 'key=i.getStringExtra("code");', 'listening=i.getBooleanExtra("listening",false);key=i.getStringExtra("code");')
+          s = replace(s, 'android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);else', '(listening?android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK:android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE));else')
+          s = replace(s, 'peerId=p.toString();', 'targetId=p.toString();peerId=listening?"hundelytter-listener-"+UUID.randomUUID():targetId;listenStarted=SystemClock.elapsedRealtime();')
+          s = replace(s, 'if(data!=null&&SystemClock.elapsedRealtime()-last>15000)end();if(++n%5==0)send(obj("type","HEARTBEAT"));', 'if(listening){if(!receivedAudio&&SystemClock.elapsedRealtime()-listenStarted>45000){fail("Ingen lydforbindelse – kontrollér koden og hjemmetelefonen");return;}if(approved&&n%4==0&&!sendControl("ping",false)){fail("Forbindelse afbrudt");return;}}else if(data!=null&&SystemClock.elapsedRealtime()-last>15000)end();if(++n%5==0)send(obj("type","HEARTBEAT"));')
+          s = replace(s, 'open=true;show("Standby – mikrofon slukket");return;', 'open=true;if(listening)beginListening();else show("Standby – mikrofon slukket");return;')
+          s = replace(s, 'if(t.equals("OFFER")&&p.optString("type").equals("data")&&data==null&&open)', 'if(listening&&t.equals("OFFER")&&p.optString("type").equals("media")&&approved&&targetId.equals(src)&&media==null){media=new Link(src,id,"media");media.remote(p.getJSONObject("sdp"),true);return;}\nif(!listening&&t.equals("OFFER")&&p.optString("type").equals("data")&&data==null&&open)')
+          s = replace(s, 'void startAudio(){', '''void beginListening(){
+              try{show("Forbinder til hjemmetelefon – egen mikrofon slukket");
+                String id="dc_"+UUID.randomUUID().toString().replace("-","");
+                data=new Link(targetId,id,"data");dc=data.pc.createDataChannel(id,new DataChannel.Init());
+                if(dc==null)throw new IllegalStateException("Datakanal");
+                DataChannel c=dc;
+                c.registerObserver(new DataChannel.Observer(){
+                  public void onBufferedAmountChange(long n){}
+                  public void onMessage(DataChannel.Buffer b){}
+                  public void onStateChange(){h.post(()->{if(dc!=c||!running)return;
+                    if(c.state()==DataChannel.State.OPEN&&!approved){if(sendControl("request",true)){approved=true;show("Forbundet – venter på lyd");}else end();}
+                    else if(c.state()==DataChannel.State.CLOSED)end();});}
+                });
+                data.create(false);
+              }catch(Exception e){fail("Kunne ikke oprette lytning");}
+            }
+            void putString(ByteBuffer b,String s){byte[] a=s.getBytes(StandardCharsets.UTF_8);if(a.length<=15)b.put((byte)(0xb0+a.length));else{b.put((byte)0xd8);b.putShort((short)a.length);}b.put(a);}
+            boolean sendControl(String type,boolean includeKey){try{if(dc==null||dc.state()!=DataChannel.State.OPEN)return false;ByteBuffer b=ByteBuffer.allocate(128);b.put((byte)(includeKey?0x82:0x81));putString(b,"type");putString(b,type);if(includeKey){putString(b,"key");putString(b,key);}((Buffer)b).flip();return dc.send(new DataChannel.Buffer(b,true));}catch(Exception e){return false;}}
+            void startAudio(){''')
+          s = replace(s, 'media.pc.addTrack(track,Collections.singletonList("dog-stream"));', 'media.pc.addTransceiver(track,new RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY,Collections.singletonList("dog-stream")));')
+          s = replace(s, 'if(running&&open)show("Standby – mikrofon slukket");', 'if(running&&listening){failure="Lytning afbrudt";stopSelf();}else if(running&&open)show("Standby – mikrofon slukket");')
+          s = replace(s, 'if(pc==null)throw new IllegalStateException("WebRTC");', 'if(pc==null)throw new IllegalStateException("WebRTC");pc.setAudioPlayout(listening&&type.equals("media"));pc.setAudioRecording(!listening&&type.equals("media"));')
+          s = replace(s, 'public void onDataChannel(DataChannel c){h.post(()->{if(!alive||data!=this||dc!=null)', 'public void onDataChannel(DataChannel c){h.post(()->{if(listening||!alive||data!=this||dc!=null)')
+          s = replace(s, 'public void onAddTrack(RtpReceiver r,MediaStream[] s){}', 'public void onAddTrack(RtpReceiver r,MediaStream[] s){h.post(()->{if(!alive)return;MediaStreamTrack remote=r.track();if(remote==null)return;boolean allow=listening&&media==this&&remote instanceof AudioTrack;remote.setEnabled(allow);if(allow){receivedAudio=true;show("LYD FORBUNDET – egen mikrofon slukket");}});}')
+          # Genopret forbindelsen ved netværksskift; behold lokal godkendelse og udløbstid.
+          s = replace(s, 'import android.media.ToneGenerator;', 'import android.media.ToneGenerator;\nimport android.net.ConnectivityManager;\nimport android.net.Network;\nimport android.net.NetworkCapabilities;')
+          s = replace(s, 'long listenStarted=0;', 'long listenStarted=0; Network lastNetwork; long retryAt=0; boolean rebuilding=false;')
+          start = s.index('    client=new OkHttpClient.Builder()') if '    client=new OkHttpClient.Builder()' in s else s.index('client=new OkHttpClient.Builder()')
+          # Replace only the original inline WebSocket setup; keep its single client for the service lifetime.
+          a = s.index('client=new OkHttpClient.Builder()', start)
+          b = s.index('h.postDelayed(tick,1000);', a)
+          s = s[:a] + 'client=new OkHttpClient.Builder().connectTimeout(15,TimeUnit.SECONDS).build();show("Venter på internet");\n        ' + s[b:]
+          s = replace(s, 'final Runnable tick=new Runnable()', '''Network activeNetwork(){
+              ConnectivityManager cm=getSystemService(ConnectivityManager.class);
+              Network n=cm.getActiveNetwork();NetworkCapabilities cap=n==null?null:cm.getNetworkCapabilities(n);
+              return cap!=null&&cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)?n:null;
+            }
+            void resetSignaling(){
+              rebuilding=true;open=false;WebSocket old=ws;ws=null;
+              if(old!=null)old.cancel();end();rebuilding=false;
+            }
+            void retry(String why){
+              if(!running)return;resetSignaling();retryAt=SystemClock.elapsedRealtime()+5000L;
+              show(why+" – prøver igen");
+            }
+            void connectSignaling(){
+              if(!running||client==null||lastNetwork==null)return;
+              retryAt=0;listenStarted=SystemClock.elapsedRealtime();
+              if(listening)peerId="hundelytter-listener-"+UUID.randomUUID();
+              show(listening?"Forbinder – egen mikrofon slukket":"Forbinder – mikrofon slukket");
+              try{
+                String url="wss://0.peerjs.com/peerjs?key=peerjs&id="+peerId+"&token="+UUID.randomUUID()+"&version=1.5.5";
+                ws=client.newWebSocket(new Request.Builder().url(url).build(),new WebSocketListener(){
+                  public void onMessage(WebSocket w,String msg){h.post(()->{if(running&&ws==w)message(msg);});}
+                  public void onFailure(WebSocket w,Throwable e,Response r){h.post(()->{if(running&&ws==w)retry("Internet afbrudt");});}
+                  public void onClosed(WebSocket w,int c,String r){h.post(()->{if(running&&ws==w)retry("Server afbrudt");});}
+                });
+              }catch(Exception e){retry("Forbindelsesfejl");}
+            }
+            boolean maintainNetwork(){
+              Network n=activeNetwork();long now=SystemClock.elapsedRealtime();
+              if(!Objects.equals(n,lastNetwork)){
+                resetSignaling();lastNetwork=n;retryAt=now;
+                if(n==null){show("Ingen internetforbindelse – venter");return false;}
+                show("Netværk skiftet – genopretter forbindelsen");
+              }
+              if(n==null)return false;
+              if(retryAt>0&&now>=retryAt){resetSignaling();connectSignaling();}
+              else if(ws==null&&retryAt==0){connectSignaling();}
+              return open&&retryAt==0;
+            }
+            final Runnable tick=new Runnable()''')
+          s = replace(s, 'if(listening){if(!receivedAudio&&SystemClock.elapsedRealtime()-listenStarted>45000){fail("Ingen lydforbindelse – kontrollér koden og hjemmetelefonen");return;}if(approved&&n%4==0&&!sendControl("ping",false)){fail("Forbindelse afbrudt");return;}}else if(data!=null&&SystemClock.elapsedRealtime()-last>15000)end();if(++n%5==0)send(obj("type","HEARTBEAT"));', '''boolean online=maintainNetwork();
+              if(ws!=null&&SystemClock.elapsedRealtime()-listenStarted>45000&&!open)retry("Ingen kontakt med server");
+              if(online){
+                if(listening){
+                  if(!receivedAudio&&SystemClock.elapsedRealtime()-listenStarted>45000)retry("Ingen lydforbindelse – kontrollér koden og hjemmetelefonen");
+                  else if(approved&&n%4==0&&!sendControl("ping",false))retry("Lydforbindelse afbrudt");
+                }else if(data!=null&&SystemClock.elapsedRealtime()-last>15000)end();
+                if(++n%5==0)send(obj("type","HEARTBEAT"));
+              }''')
+          s = replace(s, 'fail("Serverfejl");return;', 'retry("Serverfejl");return;')
+          s = replace(s, 'catch(Exception e){fail("Kunne ikke oprette lytning");}', 'catch(Exception e){retry("Kunne ikke oprette lytning");}')
+          s = replace(s, 'if(running&&listening){failure="Lytning afbrudt";stopSelf();}else if(running&&open)show("Standby – mikrofon slukket");', 'receivedAudio=false;if(running&&!rebuilding&&listening){retryAt=SystemClock.elapsedRealtime()+5000L;show("Lytning afbrudt – prøver igen");}else if(running&&!rebuilding&&open)show("Standby – mikrofon slukket");')
+          s = replace(s, 'if(s==PeerConnection.IceConnectionState.FAILED||s==PeerConnection.IceConnectionState.CLOSED)', 'if(s==PeerConnection.IceConnectionState.FAILED||s==PeerConnection.IceConnectionState.CLOSED||s==PeerConnection.IceConnectionState.DISCONNECTED)')
+          # Ignore stale SDP callbacks belonging to connections already closed during a network switch.
+          s = replace(s, 'class SDP implements SdpObserver{Created created;Runnable set;SDP(Created c,Runnable s){created=c;set=s;}', 'class SDP implements SdpObserver{final Link owner;Created created;Runnable set;SDP(Link owner,Created c,Runnable s){this.owner=owner;created=c;set=s;}')
+          s = replace(s, 'if(created!=null)created.accept(d);', 'if(owner.alive&&created!=null)created.accept(d);')
+          s = replace(s, 'if(set!=null)set.run();', 'if(owner.alive&&set!=null)set.run();')
+          assert s.count('h.post(()->end());') == 2
+          s = s.replace('h.post(()->end());', 'h.post(()->{if(owner.alive)end();});')
+          assert s.count('new SDP(null,') == 2
+          s = s.replace('new SDP(null,','new SDP(this,null,')
+          s = replace(s, 'SDP o=new SDP(d->', 'SDP o=new SDP(this,d->')
+          p.write_text(s)
+          PY
+      - name: Byg test-APK
+        run: |
+          cd native
+          gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hundelytter-Envejs-Test
+          path: native/app/build/outputs/apk/debug/app-debug.apk
