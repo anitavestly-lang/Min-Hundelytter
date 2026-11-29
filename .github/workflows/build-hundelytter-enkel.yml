@@ -1,0 +1,263 @@
+name: Byg Hundelytter Enkel
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-hundelytter-enkel.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Opret selvstændig Android-app
+        run: |
+          mkdir -p enkel/app/src/main/java/dk/hundelytter/nativeaudio
+          cat > enkel/settings.gradle <<'HUNDELYTTER_FILE_0'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = 'HundelytterNative'
+          include ':app'
+          HUNDELYTTER_FILE_0
+          cat > enkel/app/build.gradle <<'HUNDELYTTER_FILE_1'
+          plugins { id 'com.android.application' version '8.7.3' }
+          android {
+              namespace 'dk.hundelytter.nativeaudio'
+              compileSdk 35
+              defaultConfig {
+                  applicationId 'dk.hundelytter.nativeaudio.enkel'
+                  minSdk 23
+                  targetSdk 34
+                  versionCode 4
+                  versionName '4.0-enkel'
+              }
+          }
+          dependencies {
+              implementation 'io.github.webrtc-sdk:android:125.6422.07'
+              implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+          }
+          HUNDELYTTER_FILE_1
+          cat > enkel/app/src/main/AndroidManifest.xml <<'HUNDELYTTER_FILE_2'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+            <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+            <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+          <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+            <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+            <uses-permission android:name="android.permission.WAKE_LOCK"/>
+            <application android:label="Hundelytter Enkel" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+              <service android:name=".Monitor" android:exported="false" android:foregroundServiceType="microphone|mediaPlayback" android:stopWithTask="false"/>
+            </application>
+          </manifest>
+          HUNDELYTTER_FILE_2
+          cat > enkel/app/src/main/java/dk/hundelytter/nativeaudio/MainActivity.java <<'HUNDELYTTER_FILE_3'
+          package dk.hundelytter.nativeaudio;
+          import android.Manifest;
+          import android.app.*;
+          import android.content.*;
+          import android.content.pm.PackageManager;
+          import android.graphics.Color;
+          import android.media.AudioManager;
+          import android.os.*;
+          import android.text.InputType;
+          import android.view.Gravity;
+          import android.widget.*;
+          import java.security.SecureRandom;
+          import java.util.*;
+          
+          public class MainActivity extends Activity {
+            final Handler h=new Handler(Looper.getMainLooper());
+            LinearLayout layout; TextView status; Button start, stop, settings;
+            boolean permissionPending=false; String role="", key="";
+            final Runnable refresh=new Runnable(){public void run(){if(status!=null)status.setText(Monitor.state);if(start!=null)start.setEnabled(!Monitor.running&&!permissionPending);if(stop!=null)stop.setEnabled(Monitor.running);if(settings!=null)settings.setEnabled(!Monitor.running&&!permissionPending);h.postDelayed(this,500);}};
+            String newCode(){String a="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";SecureRandom r=new SecureRandom();StringBuilder s=new StringBuilder();for(int i=0;i<16;i++)s.append(a.charAt(r.nextInt(a.length())));return s.toString();}
+            String normalize(String s){return s.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);}
+            void save(String r,String k){role=r;key=k;getPreferences(0).edit().putString("role",r).putString("code",k).apply();}
+            @Override public void onCreate(Bundle b){super.onCreate(b);role=getPreferences(0).getString("role","");key=getPreferences(0).getString("code","");setVolumeControlStream(AudioManager.STREAM_VOICE_CALL);render();}
+            int dp(float x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
+            TextView label(String t,int size){TextView v=new TextView(this);v.setText(t);v.setTextSize(size);v.setTextColor(Color.WHITE);v.setGravity(Gravity.CENTER);v.setPadding(0,dp(8),0,dp(8));layout.addView(v);return v;}
+            Button button(String t,int color,Runnable action){Button b=new Button(this);b.setText(t);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setTextSize(24);b.setMinHeight(dp(68));b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(8),0,dp(8));layout.addView(b,lp);b.setOnClickListener(v->action.run());return b;}
+            void render(){start=stop=settings=null;status=null;ScrollView sc=new ScrollView(this);sc.setFillViewport(true);layout=new LinearLayout(this);layout.setOrientation(1);layout.setGravity(Gravity.CENTER_HORIZONTAL);layout.setPadding(dp(20),dp(32),dp(20),dp(24));layout.setBackgroundColor(Color.rgb(41,24,64));sc.addView(layout);setContentView(sc);label("Min Hundelytter",32);
+              if(role.isEmpty()){label("Vælg denne telefons rolle",23);button("HJEMMETELEFON",0xff65448f,()->{save("home",newCode());render();shareCode();});button("LYTTETELEFON",0xff65448f,()->enterCode());return;}
+              boolean listen=role.equals("listen");label(listen?"Lyttetelefon":"Hjemmetelefon",22);
+              start=button(listen?"LYT":"START",0xff24754b,()->startMonitor());stop=button("STOP",0xff9f3544,()->stopService(new Intent(this,Monitor.class)));status=label(Monitor.state,22);
+              settings=button("Indstillinger",0xff65448f,()->settings());settings.setTextSize(18);
+              if(!listen)label("Mikrofonen kan sende lyd, når du har startet monitoren. Brug kun med samtykke.",16);
+              start.setEnabled(!Monitor.running&&!permissionPending);stop.setEnabled(Monitor.running);settings.setEnabled(!Monitor.running&&!permissionPending);
+            }
+            void shareCode(){new AlertDialog.Builder(this).setTitle("Tilknyt lyttetelefon").setMessage("Brug denne kode på lyttetelefonen én gang:\n\n"+key).setPositiveButton("Del kode",(d,w)->{Intent i=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,key);startActivity(Intent.createChooser(i,"Del kun med din egen telefon"));}).setNegativeButton("Luk",null).show();}
+            void enterCode(){EditText input=new EditText(this);input.setSingleLine();input.setTextSize(23);input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);input.setHint("Kode fra hjemmetelefon");if(role.equals("listen"))input.setText(key);AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Indsæt hjemmetelefonens kode").setView(input).setNegativeButton("Annuller",null).setPositiveButton("Gem",null).create();dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String k=normalize(input.getText().toString());if(!k.matches("[A-HJ-NP-Z2-9]{16}")){input.setError("Brug koden fra hjemmetelefonen");return;}save("listen",k);dialog.dismiss();render();}));dialog.show();}
+            void settings(){if(Monitor.running)return;String[] opts=role.equals("home")?new String[]{"Vis eller del kode","Skift telefonens rolle"}:new String[]{"Ret tilkoblingskode","Skift telefonens rolle"};new AlertDialog.Builder(this).setTitle("Indstillinger").setItems(opts,(d,w)->{if(w==0){if(role.equals("home"))shareCode();else enterCode();}else new AlertDialog.Builder(this).setMessage("Vil du vælge telefonens rolle igen?").setNegativeButton("Annuller",null).setPositiveButton("Skift",(x,y)->{save("","");render();}).show();}).show();}
+            void startMonitor(){if(Monitor.running||permissionPending||role.isEmpty())return;if(!key.matches("[A-HJ-NP-Z2-9]{16}")){if(role.equals("listen"))enterCode();return;}ArrayList<String> p=new ArrayList<>();if(role.equals("home")&&checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)p.add(Manifest.permission.RECORD_AUDIO);if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)p.add(Manifest.permission.POST_NOTIFICATIONS);if(!p.isEmpty()){permissionPending=true;requestPermissions(p.toArray(new String[0]),5);return;}if(Build.VERSION.SDK_INT>=24&&!getSystemService(NotificationManager.class).areNotificationsEnabled()){new AlertDialog.Builder(this).setMessage("Tillad synlig status i telefonens notifikationer.").setPositiveButton("Indstillinger",(d,w)->{Intent i=new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName()));startActivity(i);}).setNegativeButton("Annuller",null).show();return;}try{Intent i=new Intent(this,Monitor.class).putExtra("code",key).putExtra("listening",role.equals("listen"));if(Build.VERSION.SDK_INT>=26)startForegroundService(i);else startService(i);}catch(Exception e){Toast.makeText(this,"Kunne ikke starte. Prøv igen.",Toast.LENGTH_LONG).show();}}
+            @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r!=5)return;permissionPending=false;boolean ok=g.length>0;for(int x:g)ok&=x==PackageManager.PERMISSION_GRANTED;if(ok)h.post(()->{if(!isFinishing()&&hasWindowFocus())startMonitor();else if(status!=null)status.setText("Tryk START eller LYT");});else Toast.makeText(this,"Tilladelse mangler. Tryk igen for at prøve.",Toast.LENGTH_LONG).show();}
+            @Override protected void onResume(){super.onResume();h.removeCallbacks(refresh);h.post(refresh);}
+            @Override protected void onPause(){h.removeCallbacks(refresh);super.onPause();}
+          }
+          HUNDELYTTER_FILE_3
+          cat > enkel/app/src/main/java/dk/hundelytter/nativeaudio/Monitor.java <<'HUNDELYTTER_FILE_4'
+          package dk.hundelytter.nativeaudio;
+          import android.app.*;
+          import android.content.*;
+          import android.os.*;
+          import android.media.AudioManager;
+          import android.media.ToneGenerator;
+          import android.net.ConnectivityManager;
+          import android.net.Network;
+          import android.net.NetworkCapabilities;
+          import org.webrtc.*;
+          import org.json.*;
+          import okhttp3.*;
+          import java.nio.*;
+          import java.nio.charset.StandardCharsets;
+          import java.security.MessageDigest;
+          import java.util.*;
+          import java.util.concurrent.TimeUnit;
+          
+          
+          public class Monitor extends Service {
+            public static volatile boolean running=false;
+            public static volatile String state="Stoppet";
+            final Handler h=new Handler(Looper.getMainLooper());
+            PeerConnectionFactory factory; WebSocket ws; OkHttpClient client;
+            String key,peerId,failure,targetId; AudioManager audioManager; int previousAudioMode; boolean previousSpeaker; boolean routeChanged=false; boolean listening=false,receivedAudio=false; long listenStarted=0; Network lastNetwork; long retryAt=0; boolean rebuilding=false; Link data,media; DataChannel dc; AudioSource source; AudioTrack track;
+            boolean approved=false,open=false; long last=0,expires=0; PowerManager.WakeLock wake;
+            final int notice=41; final String channel="hundelytter_monitor";
+            public IBinder onBind(Intent i){return null;}
+            void show(String s){state=s;if(running)getSystemService(NotificationManager.class).notify(notice,notification(s));}
+            Notification notification(String s){Intent i=new Intent(this,Monitor.class).setAction("STOP");PendingIntent stop=PendingIntent.getService(this,1,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,channel):new Notification.Builder(this);return b.setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle(listening?"Hundelytter – lytter":"Hundelytter – hjemmetelefon").setContentText(s).setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(true).setOnlyAlertOnce(true).addAction(android.R.drawable.ic_menu_close_clear_cancel,"STOP",stop).build();}
+            public int onStartCommand(Intent i,int flags,int id){if(i==null||"STOP".equals(i.getAction())){stopSelf();return START_NOT_STICKY;}if(running)return START_NOT_STICKY;
+              listening=i.getBooleanExtra("listening",false);key=i.getStringExtra("code");if(key==null||!key.matches("[A-HJ-NP-Z2-9]{16}")){stopSelf();return START_NOT_STICKY;}
+              NotificationManager nm=getSystemService(NotificationManager.class);if(Build.VERSION.SDK_INT>=26){nm.createNotificationChannel(new NotificationChannel(channel,"Hundelytter synlig status",NotificationManager.IMPORTANCE_DEFAULT));if(nm.getNotificationChannel(channel).getImportance()==NotificationManager.IMPORTANCE_NONE){stopSelf();return START_NOT_STICKY;}}
+              if(Build.VERSION.SDK_INT>=24&&!nm.areNotificationsEnabled()){stopSelf();return START_NOT_STICKY;}
+              running=true;
+              try{if(Build.VERSION.SDK_INT>=29)startForeground(notice,notification("Forbinder – mikrofon slukket"),(listening?android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK:android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE));else startForeground(notice,notification("Forbinder – mikrofon slukket"));
+                wake=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Hundelytter:monitor");wake.acquire();
+                if(listening){audioManager=getSystemService(AudioManager.class);previousAudioMode=audioManager.getMode();previousSpeaker=audioManager.isSpeakerphoneOn();routeChanged=true;audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);audioManager.setSpeakerphoneOn(true);}
+                PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(this).createInitializationOptions());factory=PeerConnectionFactory.builder().createPeerConnectionFactory();
+                byte[] hash=MessageDigest.getInstance("SHA-256").digest(("hundelytter-v4:"+key).getBytes(StandardCharsets.UTF_8));StringBuilder p=new StringBuilder("hundelytter-v4-");for(int n=0;n<16;n++)p.append(String.format(Locale.ROOT,"%02x",hash[n]&255));targetId=p.toString();peerId=listening?"hundelytter-listener-"+UUID.randomUUID():targetId;listenStarted=SystemClock.elapsedRealtime();
+                client=new OkHttpClient.Builder().connectTimeout(15,TimeUnit.SECONDS).build();show("Venter på internet");
+                  h.postDelayed(tick,1000);
+              }catch(Exception e){fail("Monitor kunne ikke startes");}return START_NOT_STICKY;}
+            Network activeNetwork(){
+              ConnectivityManager cm=getSystemService(ConnectivityManager.class);
+              Network n=cm.getActiveNetwork();NetworkCapabilities cap=n==null?null:cm.getNetworkCapabilities(n);
+              return cap!=null&&cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)?n:null;
+            }
+            void resetSignaling(){
+              rebuilding=true;open=false;WebSocket old=ws;ws=null;
+              if(old!=null)old.cancel();end();rebuilding=false;
+            }
+            void retry(String why){
+              if(!running)return;resetSignaling();retryAt=SystemClock.elapsedRealtime()+5000L;
+              show(why+" – prøver igen");
+            }
+            void connectSignaling(){
+              if(!running||client==null||lastNetwork==null)return;
+              retryAt=0;listenStarted=SystemClock.elapsedRealtime();
+              if(listening)peerId="hundelytter-listener-"+UUID.randomUUID();
+              show(listening?"Forbinder – egen mikrofon slukket":"Forbinder – mikrofon slukket");
+              try{
+                String url="wss://0.peerjs.com/peerjs?key=peerjs&id="+peerId+"&token="+UUID.randomUUID()+"&version=1.5.5";
+                ws=client.newWebSocket(new Request.Builder().url(url).build(),new WebSocketListener(){
+                  public void onMessage(WebSocket w,String msg){h.post(()->{if(running&&ws==w)message(msg);});}
+                  public void onFailure(WebSocket w,Throwable e,Response r){h.post(()->{if(running&&ws==w)retry("Internet afbrudt");});}
+                  public void onClosed(WebSocket w,int c,String r){h.post(()->{if(running&&ws==w)retry("Server afbrudt");});}
+                });
+              }catch(Exception e){retry("Forbindelsesfejl");}
+            }
+            boolean maintainNetwork(){
+              Network n=activeNetwork();long now=SystemClock.elapsedRealtime();
+              if(!Objects.equals(n,lastNetwork)){
+                resetSignaling();lastNetwork=n;retryAt=now;
+                if(n==null){show("Ingen internetforbindelse – venter");return false;}
+                show("Netværk skiftet – genopretter forbindelsen");
+              }
+              if(n==null)return false;
+              if(retryAt>0&&now>=retryAt){resetSignaling();connectSignaling();}
+              else if(ws==null&&retryAt==0){connectSignaling();}
+              return open&&retryAt==0;
+            }
+            final Runnable tick=new Runnable(){int n=0;public void run(){if(!running)return;if((Build.VERSION.SDK_INT>=24&&!getSystemService(NotificationManager.class).areNotificationsEnabled())||(Build.VERSION.SDK_INT>=26&&getSystemService(NotificationManager.class).getNotificationChannel(channel).getImportance()==NotificationManager.IMPORTANCE_NONE)){stopSelf();return;}boolean online=maintainNetwork();
+              if(ws!=null&&SystemClock.elapsedRealtime()-listenStarted>45000&&!open)retry("Ingen kontakt med server");
+              if(online){
+                if(listening){
+                  if(!receivedAudio&&SystemClock.elapsedRealtime()-listenStarted>45000)retry("Ingen lydforbindelse");
+                  else if(approved&&n%4==0&&!sendControl("ping",false))retry("Lydforbindelse afbrudt");
+                }else if(data!=null&&SystemClock.elapsedRealtime()-last>15000)end();
+                if(++n%5==0)send(obj("type","HEARTBEAT"));
+              }h.postDelayed(this,1000);}};
+            static JSONObject obj(Object... a){JSONObject j=new JSONObject();try{for(int i=0;i<a.length;i+=2)j.put((String)a[i],a[i+1]);}catch(Exception e){throw new IllegalArgumentException(e);}return j;}
+            void send(JSONObject j){if(ws!=null)ws.send(j.toString());}
+            void signal(String t,Link l,JSONObject payload){try{payload.put("type",l.type).put("connectionId",l.id);send(obj("type",t,"dst",l.dest,"payload",payload));}catch(Exception e){end();}}
+            void fail(String s){if(!running)return;failure=s+" – monitor stoppet";state=failure;stopSelf();}
+            void message(String s){if(!running)return;try{JSONObject j=new JSONObject(s);String t=j.optString("type"),src=j.optString("src");JSONObject p=j.optJSONObject("payload");if(t.equals("OPEN")){open=true;if(listening)beginListening();else show("Klar – venter på lytning");return;}if(t.equals("ERROR")||t.equals("ID-TAKEN")||t.equals("INVALID-KEY")){retry("Serverfejl");return;}if(t.equals("LEAVE")||t.equals("EXPIRE")){if(data!=null&&data.dest.equals(src))end();return;}if(p==null)return;String id=p.optString("connectionId");
+              if(listening&&t.equals("OFFER")&&p.optString("type").equals("media")&&approved&&targetId.equals(src)&&media==null){media=new Link(src,id,"media");media.remote(p.getJSONObject("sdp"),true);return;}
+          if(!listening&&t.equals("OFFER")&&p.optString("type").equals("data")&&data==null&&open){last=SystemClock.elapsedRealtime();data=new Link(src,id,"data");data.remote(p.getJSONObject("sdp"),true);return;}
+              Link l=data!=null&&data.id.equals(id)&&data.dest.equals(src)?data:media!=null&&media.id.equals(id)&&media.dest.equals(src)?media:null;if(l==null)return;
+              if(t.equals("ANSWER"))l.remote(p.getJSONObject("sdp"),false);else if(t.equals("CANDIDATE")){JSONObject c=p.getJSONObject("candidate");l.add(new IceCandidate(c.optString("sdpMid"),c.optInt("sdpMLineIndex"),c.getString("candidate")));}
+            }catch(Exception e){end();}}
+            // PeerJS 1.5.5 uses BinaryPack for its small control messages.
+            String readString(ByteBuffer b){int m=b.get()&255,n;if(m>=0xb0&&m<=0xbf)n=m-0xb0;else if(m==0xd8)n=b.getShort()&65535;else throw new IllegalArgumentException();if(n>128||n>b.remaining())throw new IllegalArgumentException();byte[] a=new byte[n];b.get(a);return new String(a,StandardCharsets.UTF_8);}
+            void control(ByteBuffer b){try{int n=(b.get()&255)-0x80;if(n<1||n>4)return;String t="",k="";for(int z=0;z<n;z++){String a=readString(b),v=readString(b);if(a.equals("type"))t=v;if(a.equals("key"))k=v;}if(t.equals("request")&&!approved&&MessageDigest.isEqual(key.getBytes(StandardCharsets.UTF_8),k.getBytes(StandardCharsets.UTF_8))){approved=true;last=SystemClock.elapsedRealtime();startAudio();}else if(t.equals("ping")&&approved)last=SystemClock.elapsedRealtime();else if(t.equals("stop")&&approved)end();else if(!approved)end();}catch(Exception e){end();}}
+            void beginListening(){
+              try{show("Forbinder til hjemmetelefon");
+                String id="dc_"+UUID.randomUUID().toString().replace("-","");
+                data=new Link(targetId,id,"data");dc=data.pc.createDataChannel(id,new DataChannel.Init());
+                if(dc==null)throw new IllegalStateException("Datakanal");
+                DataChannel c=dc;
+                c.registerObserver(new DataChannel.Observer(){
+                  public void onBufferedAmountChange(long n){}
+                  public void onMessage(DataChannel.Buffer b){}
+                  public void onStateChange(){h.post(()->{if(dc!=c||!running)return;
+                    if(c.state()==DataChannel.State.OPEN&&!approved){if(sendControl("request",true)){approved=true;show("Forbundet – venter på lyd");}else end();}
+                    else if(c.state()==DataChannel.State.CLOSED)end();});}
+                });
+                data.create(false);
+              }catch(Exception e){retry("Kunne ikke oprette lytning");}
+            }
+            void putString(ByteBuffer b,String s){byte[] a=s.getBytes(StandardCharsets.UTF_8);if(a.length<=15)b.put((byte)(0xb0+a.length));else{b.put((byte)0xd8);b.putShort((short)a.length);}b.put(a);}
+            boolean sendControl(String type,boolean includeKey){try{if(dc==null||dc.state()!=DataChannel.State.OPEN)return false;ByteBuffer b=ByteBuffer.allocate(128);b.put((byte)(includeKey?0x82:0x81));putString(b,"type");putString(b,type);if(includeKey){putString(b,"key");putString(b,key);}((Buffer)b).flip();return dc.send(new DataChannel.Buffer(b,true));}catch(Exception e){return false;}}
+            void startAudio(){if(!running||data==null||!approved)return;try{show("MIKROFON TÆNDT – lytning aktiv");ToneGenerator tone=new ToneGenerator(AudioManager.STREAM_NOTIFICATION,80);tone.startTone(ToneGenerator.TONE_PROP_BEEP,200);h.postDelayed(tone::release,300);
+              media=new Link(data.dest,"mc_"+UUID.randomUUID().toString().replace("-",""),"media");source=factory.createAudioSource(new MediaConstraints());track=factory.createAudioTrack("dog-audio",source);media.pc.addTransceiver(track,new RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY,Collections.singletonList("dog-stream")));media.create(false);
+            }catch(Exception e){end();}}
+            void end(){approved=false;Link d=data,m=media;DataChannel c=dc;data=media=null;dc=null;if(track!=null)track.setEnabled(false);if(c!=null){try{c.unregisterObserver();c.close();c.dispose();}catch(Exception ignored){}}if(m!=null)m.close();if(d!=null)d.close();if(track!=null){track.dispose();track=null;}if(source!=null){source.dispose();source=null;}receivedAudio=false;if(running&&!rebuilding&&listening){retryAt=SystemClock.elapsedRealtime()+5000L;show("Lytning afbrudt – prøver igen");}else if(running&&!rebuilding&&open)show("Klar – venter på lytning");}
+            public void onDestroy(){running=false;open=false;h.removeCallbacksAndMessages(null);end();if(ws!=null){ws.cancel();ws=null;}if(client!=null){client.dispatcher().executorService().shutdown();client.connectionPool().evictAll();}if(factory!=null)factory.dispose();if(wake!=null&&wake.isHeld())wake.release();if(routeChanged&&audioManager!=null){try{audioManager.setSpeakerphoneOn(previousSpeaker);audioManager.setMode(previousAudioMode);}catch(Exception ignored){}}stopForeground(true);state=failure==null?"Stoppet":failure;super.onDestroy();}
+            interface Created {void accept(SessionDescription d);}
+            class SDP implements SdpObserver{final Link owner;Created created;Runnable set;SDP(Link owner,Created c,Runnable s){this.owner=owner;created=c;set=s;}public void onCreateSuccess(SessionDescription d){h.post(()->{if(owner.alive&&created!=null)created.accept(d);});}public void onSetSuccess(){h.post(()->{if(owner.alive&&set!=null)set.run();});}public void onCreateFailure(String s){h.post(()->{if(owner.alive)end();});}public void onSetFailure(String s){h.post(()->{if(owner.alive)end();});}}
+            class Link implements PeerConnection.Observer{
+              final String dest,id,type; PeerConnection pc; boolean alive=true,localSent=false,remoteSet=false;List<IceCandidate> out=new ArrayList<>(),in=new ArrayList<>();
+              Link(String dest,String id,String type){this.dest=dest;this.id=id;this.type=type;List<PeerConnection.IceServer> servers=Arrays.asList(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),PeerConnection.IceServer.builder(Arrays.asList("turn:eu-0.turn.peerjs.com:3478","turn:us-0.turn.peerjs.com:3478")).setUsername("peerjs").setPassword("peerjsp").createIceServer());PeerConnection.RTCConfiguration config=new PeerConnection.RTCConfiguration(servers);config.sdpSemantics=PeerConnection.SdpSemantics.UNIFIED_PLAN;pc=factory.createPeerConnection(config,this);if(pc==null)throw new IllegalStateException("WebRTC");pc.setAudioPlayout(listening&&type.equals("media"));pc.setAudioRecording(!listening&&type.equals("media"));}
+              void remote(JSONObject s,boolean answer)throws Exception{if(!alive)return;SessionDescription d=new SessionDescription(SessionDescription.Type.fromCanonicalForm(s.getString("type")),s.getString("sdp"));pc.setRemoteDescription(new SDP(this,null,()->{if(!alive)return;remoteSet=true;for(IceCandidate c:in)pc.addIceCandidate(c);in.clear();if(answer)create(true);}),d);}
+              void create(boolean answer){if(!alive)return;SDP o=new SDP(this,d->{if(!alive)return;pc.setLocalDescription(new SDP(this,null,()->{if(!alive)return;signal(answer?"ANSWER":"OFFER",this,obj("sdp",obj("type",d.type.canonicalForm(),"sdp",d.description)));localSent=true;for(IceCandidate c:out)emit(c);out.clear();}),d);},null);if(answer)pc.createAnswer(o,new MediaConstraints());else pc.createOffer(o,new MediaConstraints());}
+              void add(IceCandidate c){if(remoteSet)pc.addIceCandidate(c);else if(in.size()<128)in.add(c);}
+              void emit(IceCandidate c){signal("CANDIDATE",this,obj("candidate",obj("candidate",c.sdp,"sdpMid",c.sdpMid,"sdpMLineIndex",c.sdpMLineIndex)));}
+              void close(){alive=false;if(pc!=null){pc.close();pc.dispose();pc=null;}}
+              public void onIceCandidate(IceCandidate c){h.post(()->{if(alive){if(localSent)emit(c);else out.add(c);}});}
+              public void onIceConnectionChange(PeerConnection.IceConnectionState s){if(s==PeerConnection.IceConnectionState.FAILED||s==PeerConnection.IceConnectionState.CLOSED||s==PeerConnection.IceConnectionState.DISCONNECTED)h.post(()->{if(alive)end();});}
+              public void onDataChannel(DataChannel c){h.post(()->{if(listening||!alive||data!=this||dc!=null){c.close();return;}dc=c;c.registerObserver(new DataChannel.Observer(){public void onBufferedAmountChange(long n){}public void onStateChange(){if(c.state()==DataChannel.State.CLOSED)h.post(()->{if(dc==c)end();});}public void onMessage(DataChannel.Buffer b){if(b.data.remaining()>512)return;ByteBuffer copy=ByteBuffer.allocate(b.data.remaining());copy.put(b.data);((Buffer)copy).flip();h.post(()->{if(dc==c)control(copy);});}});});}
+              public void onSignalingChange(PeerConnection.SignalingState s){} public void onIceConnectionReceivingChange(boolean b){} public void onIceGatheringChange(PeerConnection.IceGatheringState s){} public void onIceCandidatesRemoved(IceCandidate[] c){} public void onAddStream(MediaStream s){} public void onRemoveStream(MediaStream s){} public void onRenegotiationNeeded(){} public void onAddTrack(RtpReceiver r,MediaStream[] s){h.post(()->{if(!alive)return;MediaStreamTrack remote=r.track();if(remote==null)return;boolean allow=listening&&media==this&&remote instanceof AudioTrack;remote.setEnabled(allow);if(allow){receivedAudio=true;show("Lydforbindelse oprettet");}});}
+            }
+          }
+          HUNDELYTTER_FILE_4
+      - name: Byg APK
+        run: |
+          cd enkel
+          gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hundelytter-Enkel-V4
+          path: enkel/app/build/outputs/apk/debug/app-debug.apk
