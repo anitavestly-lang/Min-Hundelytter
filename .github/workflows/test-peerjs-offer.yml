@@ -1,0 +1,78 @@
+name: Find PeerJS OFFER-fejl
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/test-peerjs-offer.yml'
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Sammenlign OFFER med og uden PeerJS-felter
+        run: |
+          python -m pip install --quiet websockets==15.0.1 aiortc
+          python - <<'PY'
+          import asyncio, json, uuid
+          from websockets.asyncio.client import connect
+          from websockets.exceptions import ConnectionClosed
+          from aiortc import RTCPeerConnection, RTCConfiguration
+          def uid(): return uuid.uuid4().hex
+          def url(ident):
+              return f"wss://0.peerjs.com/peerjs?key=peerjs&id={ident}&token={uuid.uuid4()}&version=1.5.5"
+          async def recv(ws, timeout):
+              return json.loads(await asyncio.wait_for(ws.recv(), timeout))
+          async def send(ws, data):
+              await ws.send(json.dumps(data, separators=(",",":")))
+          async def trial(mode, sdp):
+              dst = "hundelytter-v8-" + uid()
+              src = uid()
+              cid = "dc_" + uid()
+              try:
+                  async with connect(url(dst), open_timeout=10, ping_interval=20) as home:
+                      assert (await recv(home,10))["type"]=="OPEN"
+                      async with connect(url(src), open_timeout=10, ping_interval=20) as listener:
+                          assert (await recv(listener,10))["type"]=="OPEN"
+                          await send(listener, {"type":"HEARTBEAT"})
+                          await send(home, {"type":"HEARTBEAT"})
+                          await asyncio.sleep(.8)
+                          payload={"type":"data","connectionId":cid,"sdp":{"type":"offer","sdp":sdp}}
+                          if mode=="full":
+                              payload.update(label=cid,reliable=True,serialization="binary")
+                          print(mode, "sending OFFER", flush=True)
+                          await send(listener,{"type":"OFFER","dst":dst,"payload":payload})
+                          async def receive_home():
+                              try:
+                                  msg=await recv(home,7)
+                                  print(mode,"HOME received",msg.get("type"),flush=True)
+                                  return msg.get("type")=="OFFER"
+                              except Exception as e:
+                                  print(mode,"HOME",type(e).__name__,str(e),flush=True)
+                                  return False
+                          async def observe_listener():
+                              try:
+                                  msg=await recv(listener,7)
+                                  print(mode,"LISTENER received",msg.get("type"),flush=True)
+                                  return "MESSAGE"
+                              except ConnectionClosed as e:
+                                  print(mode,"LISTENER CLOSED",e.code,e.reason,flush=True)
+                                  return "CLOSED"
+                              except asyncio.TimeoutError:
+                                  print(mode,"LISTENER still connected after 7 seconds",flush=True)
+                                  return "OPEN"
+                          result=await asyncio.gather(receive_home(),observe_listener())
+                          print("RESULT",mode,result,flush=True)
+              except Exception as e:
+                  print("RESULT",mode,type(e).__name__,str(e),flush=True)
+          async def main():
+              pc=RTCPeerConnection(RTCConfiguration(iceServers=[]))
+              pc.createDataChannel("diagnostic")
+              offer=await pc.createOffer()
+              sdp=offer.sdp
+              await pc.close()
+              for mode in ("minimal","full"):
+                  await trial(mode,sdp)
+          asyncio.run(main())
+          PY
