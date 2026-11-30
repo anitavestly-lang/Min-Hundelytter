@@ -59,8 +59,8 @@ jobs:
                   applicationId 'dk.hundelytter.nativeaudio.enkel.v84'
                   minSdk 23
                   targetSdk 34
-                  versionCode 12
-                  versionName '8.4-enkel'
+                  versionCode 13
+                  versionName '8.5-enkel'
               }
           }
           dependencies {
@@ -79,7 +79,7 @@ jobs:
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
             <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
             <uses-permission android:name="android.permission.WAKE_LOCK"/>
-            <application android:label="Hundelytter Enkel 8.4" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
+            <application android:label="Hundelytter Enkel 8.5" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true">
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
               </activity>
@@ -126,7 +126,7 @@ jobs:
             int dp(float x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
             TextView label(String t,int size){TextView v=new TextView(this);v.setText(t);v.setTextSize(size);v.setTextColor(Color.WHITE);v.setGravity(Gravity.CENTER);v.setPadding(0,dp(8),0,dp(8));layout.addView(v);return v;}
             Button button(String t,int color,Runnable action){Button b=new Button(this);b.setText(t);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setTextSize(24);b.setMinHeight(dp(68));b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(8),0,dp(8));layout.addView(b,lp);b.setOnClickListener(v->action.run());return b;}
-            void render(){start=stop=settings=null;status=null;ScrollView sc=new ScrollView(this);sc.setFillViewport(true);layout=new LinearLayout(this);layout.setOrientation(1);layout.setGravity(Gravity.CENTER_HORIZONTAL);layout.setPadding(dp(20),dp(32),dp(20),dp(24));layout.setBackgroundColor(Color.rgb(41,24,64));sc.addView(layout);setContentView(sc);label("Min Hundelytter 8.4",32);
+            void render(){start=stop=settings=null;status=null;ScrollView sc=new ScrollView(this);sc.setFillViewport(true);layout=new LinearLayout(this);layout.setOrientation(1);layout.setGravity(Gravity.CENTER_HORIZONTAL);layout.setPadding(dp(20),dp(32),dp(20),dp(24));layout.setBackgroundColor(Color.rgb(41,24,64));sc.addView(layout);setContentView(sc);label("Min Hundelytter 8.5",32);
               if(role.isEmpty()){label("Vælg denne telefons rolle",23);button("HJEMMETELEFON",0xff65448f,()->chooseHome());button("LYTTETELEFON",0xff65448f,()->enterCode(false));return;}
               boolean listen=role.equals("listen");label(listen?"Lyttetelefon":"Hjemmetelefon",22);
               if(listen)start=button("LYT",0xff24754b,()->startMonitor());
@@ -215,7 +215,7 @@ jobs:
               if(online){if(listening){long now=SystemClock.elapsedRealtime();if(!receivedAudio&&now-listenStarted>90000){retry(!requestSent?"Datakanal ikke forbundet":!approved?"Ingen svar fra hjemmetelefon":media==null?"Ingen lydtilbud":"Lydkanal ikke forbundet");}else if(dc!=null&&dc.state()==DataChannel.State.OPEN){if(!approved&&now-requestAt>=2000){requestAt=now;if(sendControl("request",true))requestSent=true;}if(approved&&now-pingAt>=4000){pingAt=now;if(!sendControl("ping",false))retry("Datakanal afbrudt");}}}else if(data!=null&&SystemClock.elapsedRealtime()-last>(approved?30000:90000))end();if(++n%5==0)send(obj("type","HEARTBEAT"));}h.postDelayed(this,1000);}};
             static JSONObject obj(Object... a){JSONObject j=new JSONObject();try{for(int i=0;i<a.length;i+=2)j.put((String)a[i],a[i+1]);}catch(Exception e){throw new IllegalArgumentException(e);}return j;}
             void send(JSONObject j){if(ws!=null)ws.send(j.toString());}
-            void signal(String t,Link l,JSONObject payload){try{if(!t.equals("CANDIDATE"))diagnostic("Sender "+t+" ("+l.type+")");payload.put("type",l.type).put("connectionId",l.id);send(obj("type",t,"dst",l.dest,"payload",payload));}catch(Exception e){end();}}
+            void signal(String t,Link l,JSONObject payload){try{if(!t.equals("CANDIDATE"))diagnostic("Sender "+t+" ("+l.type+")");payload.put("type",l.type).put("connectionId",l.id);if(t.equals("OFFER")&&l.type.equals("data"))payload.put("label",l.id).put("reliable",true).put("serialization","binary");send(obj("type",t,"dst",l.dest,"payload",payload));}catch(Exception e){end();}}
             void fail(String s){if(!running)return;failure=s+" – monitor stoppet";state=failure;stopSelf();}
             void message(String s){if(!running)return;try{JSONObject j=new JSONObject(s);String t=j.optString("type"),src=j.optString("src");diagnostic("Serverbesked: "+t.replaceAll("[^A-Z_-]",""));JSONObject p=j.optJSONObject("payload");if(t.equals("OPEN")){open=true;if(listening)beginListening();else show("Klar – venter på lytning (mikrofon slukket)");return;}if(t.equals("ERROR")||t.equals("ID-TAKEN")||t.equals("INVALID-KEY")){String detail=p==null?"":p.optString("msg",p.optString("message",""));if(detail.length()>100)detail=detail.substring(0,100);retry(t.equals("ID-TAKEN")?"Telefon-ID optaget":t.equals("INVALID-KEY")?"Server afviser nøgle":"Serverfejl"+(detail.isEmpty()?"":": "+detail));return;}if(t.equals("LEAVE")||t.equals("EXPIRE")){if(data!=null&&data.dest.equals(src)){if(listening)retry(t.equals("EXPIRE")?"Hjemmetelefon svarer ikke":"Hjemmetelefon afbrudt");else end();}return;}if(p==null)return;String id=p.optString("connectionId");
               if(listening&&t.equals("OFFER")&&p.optString("type").equals("media")&&requestSent&&targetId.equals(src)&&media==null){media=new Link(src,id,"media");media.remote(p.getJSONObject("sdp"),true);return;}
@@ -261,8 +261,8 @@ jobs:
         run: |
           cd enkel
           gradle assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Hundelytter-Enkel-V8.4.apk
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Hundelytter-Enkel-V8.5.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Hundelytter-Enkel-V8.4
-          path: enkel/app/build/outputs/apk/debug/Hundelytter-Enkel-V8.4.apk
+          name: Hundelytter-Enkel-V8.5
+          path: enkel/app/build/outputs/apk/debug/Hundelytter-Enkel-V8.5.apk
