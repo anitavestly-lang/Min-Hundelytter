@@ -33,11 +33,11 @@ jobs:
               namespace 'dk.hundelytter.nativeaudio'
               compileSdk 35
               defaultConfig {
-                  applicationId 'dk.hundelytter.nativeaudio.enkel.v81'
+                  applicationId 'dk.hundelytter.nativeaudio.enkel.v82'
                   minSdk 23
                   targetSdk 34
-                  versionCode 9
-                  versionName '8.1-enkel'
+                  versionCode 10
+                  versionName '8.2-enkel'
               }
           }
           dependencies {
@@ -56,7 +56,7 @@ jobs:
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
             <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
             <uses-permission android:name="android.permission.WAKE_LOCK"/>
-            <application android:label="Hundelytter Enkel 8.1" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
+            <application android:label="Hundelytter Enkel 8.2" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true">
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
               </activity>
@@ -103,7 +103,7 @@ jobs:
             int dp(float x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
             TextView label(String t,int size){TextView v=new TextView(this);v.setText(t);v.setTextSize(size);v.setTextColor(Color.WHITE);v.setGravity(Gravity.CENTER);v.setPadding(0,dp(8),0,dp(8));layout.addView(v);return v;}
             Button button(String t,int color,Runnable action){Button b=new Button(this);b.setText(t);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setTextSize(24);b.setMinHeight(dp(68));b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(8),0,dp(8));layout.addView(b,lp);b.setOnClickListener(v->action.run());return b;}
-            void render(){start=stop=settings=null;status=null;ScrollView sc=new ScrollView(this);sc.setFillViewport(true);layout=new LinearLayout(this);layout.setOrientation(1);layout.setGravity(Gravity.CENTER_HORIZONTAL);layout.setPadding(dp(20),dp(32),dp(20),dp(24));layout.setBackgroundColor(Color.rgb(41,24,64));sc.addView(layout);setContentView(sc);label("Min Hundelytter 8.1",32);
+            void render(){start=stop=settings=null;status=null;ScrollView sc=new ScrollView(this);sc.setFillViewport(true);layout=new LinearLayout(this);layout.setOrientation(1);layout.setGravity(Gravity.CENTER_HORIZONTAL);layout.setPadding(dp(20),dp(32),dp(20),dp(24));layout.setBackgroundColor(Color.rgb(41,24,64));sc.addView(layout);setContentView(sc);label("Min Hundelytter 8.2",32);
               if(role.isEmpty()){label("Vælg denne telefons rolle",23);button("HJEMMETELEFON",0xff65448f,()->chooseHome());button("LYTTETELEFON",0xff65448f,()->enterCode(false));return;}
               boolean listen=role.equals("listen");label(listen?"Lyttetelefon":"Hjemmetelefon",22);
               start=button(listen?"LYT":"AKTIVER HUNDEMONITOR",0xff24754b,()->startMonitor());
@@ -234,7 +234,8 @@ jobs:
         run: |
           cd enkel
           gradle assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Hundelytter-Enkel-V8.2.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Hundelytter-Enkel-V8.1
-          path: enkel/app/build/outputs/apk/debug/app-debug.apk
+          name: Hundelytter-Enkel-V8.2
+          path: enkel/app/build/outputs/apk/debug/Hundelytter-Enkel-V8.2.apk
