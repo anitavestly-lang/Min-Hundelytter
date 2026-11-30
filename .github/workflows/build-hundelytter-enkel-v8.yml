@@ -33,7 +33,7 @@ jobs:
               namespace 'dk.hundelytter.nativeaudio'
               compileSdk 35
               defaultConfig {
-                  applicationId 'dk.hundelytter.nativeaudio.enkel.v8'
+                  applicationId 'dk.hundelytter.nativeaudio.enkel.v81'
                   minSdk 23
                   targetSdk 34
                   versionCode 9
