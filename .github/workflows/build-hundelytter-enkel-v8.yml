@@ -33,11 +33,11 @@ jobs:
               namespace 'dk.hundelytter.nativeaudio'
               compileSdk 35
               defaultConfig {
-                  applicationId 'dk.hundelytter.nativeaudio.enkel.v82'
+                  applicationId 'dk.hundelytter.nativeaudio.enkel.v83'
                   minSdk 23
                   targetSdk 34
-                  versionCode 10
-                  versionName '8.2-enkel'
+                  versionCode 11
+                  versionName '8.3-enkel'
               }
           }
           dependencies {
@@ -56,7 +56,7 @@ jobs:
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
             <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
             <uses-permission android:name="android.permission.WAKE_LOCK"/>
-            <application android:label="Hundelytter Enkel 8.2" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
+            <application android:label="Hundelytter Enkel 8.3" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true">
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
               </activity>
@@ -81,7 +81,7 @@ jobs:
           public class MainActivity extends Activity {
             final Handler h=new Handler(Looper.getMainLooper());
             LinearLayout layout; TextView status; Button start, stop, settings;
-            boolean permissionPending=false, permissionGrantedPending=false, starting=false;
+            boolean permissionPending=false, permissionGrantedPending=false, starting=false, homeSetupPending=false;
             String role="", key="";
             void refreshUi(){
               if(Monitor.running)starting=false;
@@ -103,27 +103,27 @@ jobs:
             int dp(float x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
             TextView label(String t,int size){TextView v=new TextView(this);v.setText(t);v.setTextSize(size);v.setTextColor(Color.WHITE);v.setGravity(Gravity.CENTER);v.setPadding(0,dp(8),0,dp(8));layout.addView(v);return v;}
             Button button(String t,int color,Runnable action){Button b=new Button(this);b.setText(t);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setTextSize(24);b.setMinHeight(dp(68));b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(8),0,dp(8));layout.addView(b,lp);b.setOnClickListener(v->action.run());return b;}
-            void render(){start=stop=settings=null;status=null;ScrollView sc=new ScrollView(this);sc.setFillViewport(true);layout=new LinearLayout(this);layout.setOrientation(1);layout.setGravity(Gravity.CENTER_HORIZONTAL);layout.setPadding(dp(20),dp(32),dp(20),dp(24));layout.setBackgroundColor(Color.rgb(41,24,64));sc.addView(layout);setContentView(sc);label("Min Hundelytter 8.2",32);
+            void render(){start=stop=settings=null;status=null;ScrollView sc=new ScrollView(this);sc.setFillViewport(true);layout=new LinearLayout(this);layout.setOrientation(1);layout.setGravity(Gravity.CENTER_HORIZONTAL);layout.setPadding(dp(20),dp(32),dp(20),dp(24));layout.setBackgroundColor(Color.rgb(41,24,64));sc.addView(layout);setContentView(sc);label("Min Hundelytter 8.3",32);
               if(role.isEmpty()){label("Vælg denne telefons rolle",23);button("HJEMMETELEFON",0xff65448f,()->chooseHome());button("LYTTETELEFON",0xff65448f,()->enterCode(false));return;}
               boolean listen=role.equals("listen");label(listen?"Lyttetelefon":"Hjemmetelefon",22);
-              start=button(listen?"LYT":"AKTIVER HUNDEMONITOR",0xff24754b,()->startMonitor());
+              if(listen)start=button("LYT",0xff24754b,()->startMonitor());
               stop=button("STOP",0xff9f3544,()->stopMonitor());status=label(Monitor.state,22);
               settings=button("Indstillinger",0xff65448f,()->settings());settings.setTextSize(20);refreshUi();
             }
-            void chooseHome(){new AlertDialog.Builder(this).setTitle("Hjemmetelefon").setMessage("Aktiver hundemonitoren, når telefonen skal være klar til at sende lyd. Brug kun med samtykke fra personer i nærheden. Du kan altid stoppe monitoren på forsiden.").setNegativeButton("Annuller",null).setPositiveButton("Godkend",(d,w)->{save("home",newCode());render();shareCode();}).show();}
+            void chooseHome(){new AlertDialog.Builder(this).setTitle("Hjemmetelefon").setMessage("Denne telefon står klar efter opsætningen. Den kan sende lyd til din tilknyttede telefon. Brug kun med samtykke fra personer i nærheden. Mikrofonstatus er synlig, og STOP afslutter monitoren.").setNegativeButton("Annuller",null).setPositiveButton("Godkend",(d,w)->{save("home",newCode());homeSetupPending=true;render();shareCode();}).show();}
             void shareCode(){new AlertDialog.Builder(this).setTitle("Tilknyt lyttetelefon").setMessage("Brug denne private kode på lyttetelefonen:\n\n"+key).setPositiveButton("Del kode",(d,w)->{Intent i=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,key);startActivity(Intent.createChooser(i,"Del kun med din egen telefon"));}).setNeutralButton("Ret kode",(d,w)->enterCode(true)).setNegativeButton("Luk",null).show();}
             void enterCode(boolean home){EditText input=new EditText(this);input.setSingleLine();input.setTextSize(23);input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);input.setHint("12–64 bogstaver eller tal");if(home||role.equals("listen"))input.setText(key);
               AlertDialog dialog=new AlertDialog.Builder(this).setTitle(home?"Din egen kode":"Indsæt hjemmetelefonens kode").setMessage(home?"Brug en privat, svær kode. Helst 16 tegn eller flere.":"Brug præcis samme kode som på hjemmetelefonen.").setView(input).setNegativeButton("Annuller",null).setPositiveButton("Gem",null).create();
-              dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String k=normalize(input.getText().toString());if(!validCode(k)){input.setError("Brug 12–64 bogstaver eller tal");return;}stopMonitor();save(home?"home":"listen",k);dialog.dismiss();render();if(home)shareCode();}));dialog.show();}
-            void stopMonitor(){starting=false;permissionPending=false;permissionGrantedPending=false;stopService(new Intent(this,Monitor.class));refreshUi();}
-            void settings(){boolean home=role.equals("home");String[] opts=home?new String[]{"Vis eller del kode","Ret din egen kode","Skift telefonens rolle","Stop monitor"}:new String[]{"Ret tilkoblingskode","Skift telefonens rolle","Stop monitor"};
-              new AlertDialog.Builder(this).setTitle("Indstillinger").setItems(opts,(d,w)->{if(home&&w==0){shareCode();return;}if((home&&w==1)||(!home&&w==0)){enterCode(home);return;}if(w==opts.length-1){stopMonitor();return;}new AlertDialog.Builder(this).setMessage("Vil du stoppe monitoren og vælge telefonens rolle igen?").setNegativeButton("Annuller",null).setPositiveButton("Skift",(x,y)->{stopMonitor();save("","");render();}).show();}).show();}
+              dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String k=normalize(input.getText().toString());if(!validCode(k)){input.setError("Brug 12–64 bogstaver eller tal");return;}stopMonitor();save(home?"home":"listen",k);dialog.dismiss();render();if(home){homeSetupPending=true;shareCode();}}));dialog.show();}
+            void stopMonitor(){homeSetupPending=false;starting=false;permissionPending=false;permissionGrantedPending=false;stopService(new Intent(this,Monitor.class));refreshUi();}
+            void settings(){boolean home=role.equals("home");String[] opts=home?new String[]{"Vis eller del kode","Ret din egen kode","Skift telefonens rolle","Start monitor igen","Stop monitor"}:new String[]{"Ret tilkoblingskode","Skift telefonens rolle","Stop monitor"};
+              new AlertDialog.Builder(this).setTitle("Indstillinger").setItems(opts,(d,w)->{if(home&&w==0){shareCode();return;}if((home&&w==1)||(!home&&w==0)){enterCode(home);return;}if(home&&w==3){startMonitor();return;}if(w==opts.length-1){stopMonitor();return;}new AlertDialog.Builder(this).setMessage("Vil du stoppe monitoren og vælge telefonens rolle igen?").setNegativeButton("Annuller",null).setPositiveButton("Skift",(x,y)->{stopMonitor();save("","");render();}).show();}).show();}
             void startMonitor(){if(Monitor.running||permissionPending||starting||role.isEmpty())return;if(!validCode(key)){enterCode(role.equals("home"));return;}
               ArrayList<String> p=new ArrayList<>();if(role.equals("home")&&checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)p.add(Manifest.permission.RECORD_AUDIO);if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)p.add(Manifest.permission.POST_NOTIFICATIONS);if(!p.isEmpty()){permissionPending=true;requestPermissions(p.toArray(new String[0]),5);return;}
               if(Build.VERSION.SDK_INT>=24&&!getSystemService(NotificationManager.class).areNotificationsEnabled()){new AlertDialog.Builder(this).setMessage("Tillad synlig status i telefonens notifikationer.").setPositiveButton("Indstillinger",(d,w)->{Intent i=new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName()));startActivity(i);}).setNegativeButton("Annuller",null).show();return;}
               try{starting=true;refreshUi();Intent i=new Intent(this,Monitor.class).putExtra("code",key).putExtra("listening",role.equals("listen"));if(Build.VERSION.SDK_INT>=26)startForegroundService(i);else startService(i);h.postDelayed(()->{if(starting){starting=false;refreshUi();}},3000);}catch(Exception e){starting=false;Monitor.state="Kunne ikke starte monitor";refreshUi();}}
             @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r!=5)return;boolean wasPending=permissionPending;permissionPending=false;if(!wasPending)return;boolean ok=g.length>0;for(int x:g)ok&=x==PackageManager.PERMISSION_GRANTED;if(ok){permissionGrantedPending=true;h.post(()->{if(!isFinishing()&&hasWindowFocus()&&permissionGrantedPending){permissionGrantedPending=false;startMonitor();}});}else {Monitor.state="Tilladelse mangler";refreshUi();}}
-            @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused&&permissionGrantedPending)h.post(()->{if(hasWindowFocus()&&!isFinishing()&&permissionGrantedPending){permissionGrantedPending=false;startMonitor();}});}
+            @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused&&homeSetupPending){homeSetupPending=false;h.post(()->{if(hasWindowFocus()&&!isFinishing())startMonitor();else homeSetupPending=true;});}if(focused&&permissionGrantedPending)h.post(()->{if(hasWindowFocus()&&!isFinishing()&&permissionGrantedPending){permissionGrantedPending=false;startMonitor();}});}
             @Override protected void onResume(){super.onResume();h.removeCallbacks(refresh);h.post(refresh);}
             @Override protected void onPause(){h.removeCallbacks(refresh);super.onPause();}
           }
@@ -166,8 +166,8 @@ jobs:
                 wake=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Hundelytter:monitor");wake.acquire();
                 if(listening){audioManager=getSystemService(AudioManager.class);previousAudioMode=audioManager.getMode();previousSpeaker=audioManager.isSpeakerphoneOn();routeChanged=true;audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);audioManager.setSpeakerphoneOn(true);}
                 PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(this).createInitializationOptions());factory=PeerConnectionFactory.builder().createPeerConnectionFactory();
-                byte[] hash=MessageDigest.getInstance("SHA-256").digest(("hundelytter-v8:"+key).getBytes(StandardCharsets.UTF_8));StringBuilder p=new StringBuilder("hundelytter-v8-");for(int n=0;n<16;n++)p.append(String.format(Locale.ROOT,"%02x",hash[n]&255));targetId=p.toString();peerId=listening?"hundelytter-listener-"+UUID.randomUUID():targetId;listenStarted=SystemClock.elapsedRealtime();
-                client=new OkHttpClient.Builder().connectTimeout(15,TimeUnit.SECONDS).build();show("Venter på internet");h.postDelayed(tick,1000);
+                byte[] hash=MessageDigest.getInstance("SHA-256").digest(("hundelytter-v8:"+key).getBytes(StandardCharsets.UTF_8));StringBuilder p=new StringBuilder("hundelytter-v8-");for(int n=0;n<16;n++)p.append(String.format(Locale.ROOT,"%02x",hash[n]&255));targetId=p.toString();peerId=listening?UUID.randomUUID().toString().replace("-",""):targetId;listenStarted=SystemClock.elapsedRealtime();
+                client=new OkHttpClient.Builder().connectTimeout(15,TimeUnit.SECONDS).pingInterval(20,TimeUnit.SECONDS).build();show("Venter på internet");h.postDelayed(tick,1000);
               }catch(Exception e){fail("Monitor kunne ikke startes");}return START_NOT_STICKY;}
             Network activeNetwork(){ConnectivityManager cm=getSystemService(ConnectivityManager.class);Network n=cm.getActiveNetwork();NetworkCapabilities cap=n==null?null:cm.getNetworkCapabilities(n);return cap!=null&&cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)?n:null;}
             void resetSignaling(){rebuilding=true;open=false;WebSocket old=ws;ws=null;if(old!=null)old.cancel();end();rebuilding=false;}
@@ -175,9 +175,10 @@ jobs:
             void connectSignaling(){if(!running||client==null||lastNetwork==null)return;retryAt=0;listenStarted=SystemClock.elapsedRealtime();show(lastProblem.isEmpty()?"Forbinder – mikrofon slukket":"Prøver igen: "+lastProblem);
               try{String url="wss://0.peerjs.com/peerjs?key=peerjs&id="+peerId+"&token="+signalingToken+"&version=1.5.5";
                 ws=client.newWebSocket(new Request.Builder().url(url).build(),new WebSocketListener(){
+                  public void onOpen(WebSocket w,Response response){h.post(()->{if(running&&ws==w)w.send(obj("type","HEARTBEAT").toString());});}
                   public void onMessage(WebSocket w,String msg){h.post(()->{if(running&&ws==w)message(msg);});}
                   public void onFailure(WebSocket w,Throwable e,Response r){h.post(()->{if(running&&ws==w)retry(r!=null?"Server svarer HTTP "+r.code():e instanceof java.net.UnknownHostException?"Servernavn kan ikke findes":e instanceof javax.net.ssl.SSLException?"Sikker serverforbindelse mislykkedes":e instanceof java.net.SocketTimeoutException?"Server svarer ikke i tide":"Serverforbindelse afbrudt");});}
-                  public void onClosing(WebSocket w,int c,String r){w.close(c,null);h.post(()->{if(running&&ws==w)retry("Server lukker ("+c+")");});}
+                  public void onClosing(WebSocket w,int c,String r){w.close(c,null);h.post(()->{if(running&&ws==w)retry("Server lukker ("+c+")"+(r==null||r.isEmpty()?"":": "+r.substring(0,Math.min(100,r.length()))));});}
                   public void onClosed(WebSocket w,int c,String r){h.post(()->{if(running&&ws==w)retry("Server afbrudt");});}
                 });
               }catch(Exception e){retry("Forbindelsesfejl");}}
@@ -234,8 +235,8 @@ jobs:
         run: |
           cd enkel
           gradle assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Hundelytter-Enkel-V8.2.apk
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Hundelytter-Enkel-V8.3.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Hundelytter-Enkel-V8.2
-          path: enkel/app/build/outputs/apk/debug/Hundelytter-Enkel-V8.2.apk
+          name: Hundelytter-Enkel-V8.3
+          path: enkel/app/build/outputs/apk/debug/Hundelytter-Enkel-V8.3.apk
