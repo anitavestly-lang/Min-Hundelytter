@@ -36,8 +36,8 @@ jobs:
                   applicationId 'dk.hundelytter.nativeaudio.enkel.v8'
                   minSdk 23
                   targetSdk 34
-                  versionCode 8
-                  versionName '8.0-enkel'
+                  versionCode 9
+                  versionName '8.1-enkel'
               }
           }
           dependencies {
@@ -151,7 +151,7 @@ jobs:
             public static volatile String state="Stoppet";
             final Handler h=new Handler(Looper.getMainLooper());
             PeerConnectionFactory factory; WebSocket ws; OkHttpClient client;
-            String key,peerId,failure,targetId; AudioManager audioManager; int previousAudioMode; boolean previousSpeaker; boolean routeChanged=false; boolean listening=false,receivedAudio=false; long listenStarted=0; Network lastNetwork; long retryAt=0; boolean rebuilding=false; Link data,media; DataChannel dc; AudioSource source; AudioTrack track;
+            String key,peerId,failure,targetId; final String signalingToken=UUID.randomUUID().toString(); AudioManager audioManager; int previousAudioMode; boolean previousSpeaker; boolean routeChanged=false; boolean listening=false,receivedAudio=false; long listenStarted=0; Network lastNetwork; long retryAt=0; boolean rebuilding=false; Link data,media; DataChannel dc; AudioSource source; AudioTrack track;
             boolean approved=false,open=false,requestSent=false,remoteTrack=false; long last=0,requestAt=0,pingAt=0; String lastProblem=""; PowerManager.WakeLock wake;
             final int notice=41; final String channel="hundelytter_monitor_v8";
             public IBinder onBind(Intent i){return null;}
@@ -172,11 +172,12 @@ jobs:
             Network activeNetwork(){ConnectivityManager cm=getSystemService(ConnectivityManager.class);Network n=cm.getActiveNetwork();NetworkCapabilities cap=n==null?null:cm.getNetworkCapabilities(n);return cap!=null&&cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)?n:null;}
             void resetSignaling(){rebuilding=true;open=false;WebSocket old=ws;ws=null;if(old!=null)old.cancel();end();rebuilding=false;}
             void retry(String why){if(!running)return;resetSignaling();retryAt=SystemClock.elapsedRealtime()+5000L;lastProblem=why;show(why+" – prøver igen");}
-            void connectSignaling(){if(!running||client==null||lastNetwork==null)return;retryAt=0;listenStarted=SystemClock.elapsedRealtime();if(listening)peerId="hundelytter-listener-"+UUID.randomUUID();show(lastProblem.isEmpty()?"Forbinder – mikrofon slukket":"Prøver igen: "+lastProblem);
-              try{String url="wss://0.peerjs.com/peerjs?key=peerjs&id="+peerId+"&token="+UUID.randomUUID()+"&version=1.5.5";
+            void connectSignaling(){if(!running||client==null||lastNetwork==null)return;retryAt=0;listenStarted=SystemClock.elapsedRealtime();show(lastProblem.isEmpty()?"Forbinder – mikrofon slukket":"Prøver igen: "+lastProblem);
+              try{String url="wss://0.peerjs.com/peerjs?key=peerjs&id="+peerId+"&token="+signalingToken+"&version=1.5.5";
                 ws=client.newWebSocket(new Request.Builder().url(url).build(),new WebSocketListener(){
                   public void onMessage(WebSocket w,String msg){h.post(()->{if(running&&ws==w)message(msg);});}
                   public void onFailure(WebSocket w,Throwable e,Response r){h.post(()->{if(running&&ws==w)retry(r!=null?"Server svarer HTTP "+r.code():e instanceof java.net.UnknownHostException?"Servernavn kan ikke findes":e instanceof javax.net.ssl.SSLException?"Sikker serverforbindelse mislykkedes":e instanceof java.net.SocketTimeoutException?"Server svarer ikke i tide":"Serverforbindelse afbrudt");});}
+                  public void onClosing(WebSocket w,int c,String r){w.close(c,null);h.post(()->{if(running&&ws==w)retry("Server lukker ("+c+")");});}
                   public void onClosed(WebSocket w,int c,String r){h.post(()->{if(running&&ws==w)retry("Server afbrudt");});}
                 });
               }catch(Exception e){retry("Forbindelsesfejl");}}
@@ -189,7 +190,7 @@ jobs:
             void send(JSONObject j){if(ws!=null)ws.send(j.toString());}
             void signal(String t,Link l,JSONObject payload){try{payload.put("type",l.type).put("connectionId",l.id);send(obj("type",t,"dst",l.dest,"payload",payload));}catch(Exception e){end();}}
             void fail(String s){if(!running)return;failure=s+" – monitor stoppet";state=failure;stopSelf();}
-            void message(String s){if(!running)return;try{JSONObject j=new JSONObject(s);String t=j.optString("type"),src=j.optString("src");JSONObject p=j.optJSONObject("payload");if(t.equals("OPEN")){open=true;if(listening)beginListening();else show("Klar – venter på lytning (mikrofon slukket)");return;}if(t.equals("ERROR")||t.equals("ID-TAKEN")||t.equals("INVALID-KEY")){retry(t.equals("ID-TAKEN")?"Hjemme-ID optaget":"Serverfejl");return;}if(t.equals("LEAVE")||t.equals("EXPIRE")){if(data!=null&&data.dest.equals(src)){if(listening)retry(t.equals("EXPIRE")?"Hjemmetelefon svarer ikke":"Hjemmetelefon afbrudt");else end();}return;}if(p==null)return;String id=p.optString("connectionId");
+            void message(String s){if(!running)return;try{JSONObject j=new JSONObject(s);String t=j.optString("type"),src=j.optString("src");JSONObject p=j.optJSONObject("payload");if(t.equals("OPEN")){open=true;if(listening)beginListening();else show("Klar – venter på lytning (mikrofon slukket)");return;}if(t.equals("ERROR")||t.equals("ID-TAKEN")||t.equals("INVALID-KEY")){String detail=p==null?"":p.optString("msg",p.optString("message",""));if(detail.length()>100)detail=detail.substring(0,100);retry(t.equals("ID-TAKEN")?"Telefon-ID optaget":t.equals("INVALID-KEY")?"Server afviser nøgle":"Serverfejl"+(detail.isEmpty()?"":": "+detail));return;}if(t.equals("LEAVE")||t.equals("EXPIRE")){if(data!=null&&data.dest.equals(src)){if(listening)retry(t.equals("EXPIRE")?"Hjemmetelefon svarer ikke":"Hjemmetelefon afbrudt");else end();}return;}if(p==null)return;String id=p.optString("connectionId");
               if(listening&&t.equals("OFFER")&&p.optString("type").equals("media")&&requestSent&&targetId.equals(src)&&media==null){media=new Link(src,id,"media");media.remote(p.getJSONObject("sdp"),true);return;}
               if(!listening&&t.equals("OFFER")&&p.optString("type").equals("data")&&data==null&&open){last=SystemClock.elapsedRealtime();data=new Link(src,id,"data");data.remote(p.getJSONObject("sdp"),true);return;}
               Link l=data!=null&&data.id.equals(id)&&data.dest.equals(src)?data:media!=null&&media.id.equals(id)&&media.dest.equals(src)?media:null;if(l==null)return;
