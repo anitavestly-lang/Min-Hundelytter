@@ -7,6 +7,29 @@ on:
 permissions:
   contents: read
 jobs:
+  signaling-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Test PeerJS uden mikrofon eller private koder
+        run: |
+          python -m pip install --quiet websockets==15.0.1
+          python - <<'PY'
+          import asyncio, json, uuid
+          from websockets.asyncio.client import connect
+          async def probe(label):
+              ident = uuid.uuid4().hex
+              url = f"wss://0.peerjs.com/peerjs?key=peerjs&id={ident}&token={uuid.uuid4()}&version=1.5.5"
+              async with connect(url, open_timeout=15, ping_interval=20) as ws:
+                  msg = json.loads(await asyncio.wait_for(ws.recv(), 15))
+                  print(label, msg, flush=True)
+                  assert msg.get("type") == "OPEN", msg
+                  for i in range(7):
+                      await ws.send(json.dumps({"type":"HEARTBEAT"}))
+                      await asyncio.sleep(5)
+                  print(label, "forbindelse holdt i 35 sekunder", flush=True)
+          asyncio.run(probe("Uafhængig testklient"))
+          PY
   build:
     runs-on: ubuntu-24.04
     steps:
@@ -33,11 +56,11 @@ jobs:
               namespace 'dk.hundelytter.nativeaudio'
               compileSdk 35
               defaultConfig {
-                  applicationId 'dk.hundelytter.nativeaudio.enkel.v83'
+                  applicationId 'dk.hundelytter.nativeaudio.enkel.v84'
                   minSdk 23
                   targetSdk 34
-                  versionCode 11
-                  versionName '8.3-enkel'
+                  versionCode 12
+                  versionName '8.4-enkel'
               }
           }
           dependencies {
@@ -56,7 +79,7 @@ jobs:
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
             <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
             <uses-permission android:name="android.permission.WAKE_LOCK"/>
-            <application android:label="Hundelytter Enkel 8.3" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
+            <application android:label="Hundelytter Enkel 8.4" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true">
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
               </activity>
@@ -103,7 +126,7 @@ jobs:
             int dp(float x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
             TextView label(String t,int size){TextView v=new TextView(this);v.setText(t);v.setTextSize(size);v.setTextColor(Color.WHITE);v.setGravity(Gravity.CENTER);v.setPadding(0,dp(8),0,dp(8));layout.addView(v);return v;}
             Button button(String t,int color,Runnable action){Button b=new Button(this);b.setText(t);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setTextSize(24);b.setMinHeight(dp(68));b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(8),0,dp(8));layout.addView(b,lp);b.setOnClickListener(v->action.run());return b;}
-            void render(){start=stop=settings=null;status=null;ScrollView sc=new ScrollView(this);sc.setFillViewport(true);layout=new LinearLayout(this);layout.setOrientation(1);layout.setGravity(Gravity.CENTER_HORIZONTAL);layout.setPadding(dp(20),dp(32),dp(20),dp(24));layout.setBackgroundColor(Color.rgb(41,24,64));sc.addView(layout);setContentView(sc);label("Min Hundelytter 8.3",32);
+            void render(){start=stop=settings=null;status=null;ScrollView sc=new ScrollView(this);sc.setFillViewport(true);layout=new LinearLayout(this);layout.setOrientation(1);layout.setGravity(Gravity.CENTER_HORIZONTAL);layout.setPadding(dp(20),dp(32),dp(20),dp(24));layout.setBackgroundColor(Color.rgb(41,24,64));sc.addView(layout);setContentView(sc);label("Min Hundelytter 8.4",32);
               if(role.isEmpty()){label("Vælg denne telefons rolle",23);button("HJEMMETELEFON",0xff65448f,()->chooseHome());button("LYTTETELEFON",0xff65448f,()->enterCode(false));return;}
               boolean listen=role.equals("listen");label(listen?"Lyttetelefon":"Hjemmetelefon",22);
               if(listen)start=button("LYT",0xff24754b,()->startMonitor());
@@ -116,8 +139,8 @@ jobs:
               AlertDialog dialog=new AlertDialog.Builder(this).setTitle(home?"Din egen kode":"Indsæt hjemmetelefonens kode").setMessage(home?"Brug en privat, svær kode. Helst 16 tegn eller flere.":"Brug præcis samme kode som på hjemmetelefonen.").setView(input).setNegativeButton("Annuller",null).setPositiveButton("Gem",null).create();
               dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String k=normalize(input.getText().toString());if(!validCode(k)){input.setError("Brug 12–64 bogstaver eller tal");return;}stopMonitor();save(home?"home":"listen",k);dialog.dismiss();render();if(home){homeSetupPending=true;shareCode();}}));dialog.show();}
             void stopMonitor(){homeSetupPending=false;starting=false;permissionPending=false;permissionGrantedPending=false;stopService(new Intent(this,Monitor.class));refreshUi();}
-            void settings(){boolean home=role.equals("home");String[] opts=home?new String[]{"Vis eller del kode","Ret din egen kode","Skift telefonens rolle","Start monitor igen","Stop monitor"}:new String[]{"Ret tilkoblingskode","Skift telefonens rolle","Stop monitor"};
-              new AlertDialog.Builder(this).setTitle("Indstillinger").setItems(opts,(d,w)->{if(home&&w==0){shareCode();return;}if((home&&w==1)||(!home&&w==0)){enterCode(home);return;}if(home&&w==3){startMonitor();return;}if(w==opts.length-1){stopMonitor();return;}new AlertDialog.Builder(this).setMessage("Vil du stoppe monitoren og vælge telefonens rolle igen?").setNegativeButton("Annuller",null).setPositiveButton("Skift",(x,y)->{stopMonitor();save("","");render();}).show();}).show();}
+            void settings(){boolean home=role.equals("home");String[] opts=home?new String[]{"Vis eller del kode","Ret din egen kode","Skift telefonens rolle","Start monitor igen","Stop monitor"}:new String[]{"Ret tilkoblingskode","Skift telefonens rolle","Forbindelseslog","Stop monitor"};
+              new AlertDialog.Builder(this).setTitle("Indstillinger").setItems(opts,(d,w)->{if(home&&w==0){shareCode();return;}if((home&&w==1)||(!home&&w==0)){enterCode(home);return;}if(!home&&w==2){new AlertDialog.Builder(this).setTitle("Forbindelseslog").setMessage(Monitor.diagnosticText()).setPositiveButton("Luk",null).setNeutralButton("Kopiér",(a,b)->((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Forbindelseslog",Monitor.diagnosticText()))).show();return;}if(home&&w==3){startMonitor();return;}if(w==opts.length-1){stopMonitor();return;}new AlertDialog.Builder(this).setMessage("Vil du stoppe monitoren og vælge telefonens rolle igen?").setNegativeButton("Annuller",null).setPositiveButton("Skift",(x,y)->{stopMonitor();save("","");render();}).show();}).show();}
             void startMonitor(){if(Monitor.running||permissionPending||starting||role.isEmpty())return;if(!validCode(key)){enterCode(role.equals("home"));return;}
               ArrayList<String> p=new ArrayList<>();if(role.equals("home")&&checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)p.add(Manifest.permission.RECORD_AUDIO);if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)p.add(Manifest.permission.POST_NOTIFICATIONS);if(!p.isEmpty()){permissionPending=true;requestPermissions(p.toArray(new String[0]),5);return;}
               if(Build.VERSION.SDK_INT>=24&&!getSystemService(NotificationManager.class).areNotificationsEnabled()){new AlertDialog.Builder(this).setMessage("Tillad synlig status i telefonens notifikationer.").setPositiveButton("Indstillinger",(d,w)->{Intent i=new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName()));startActivity(i);}).setNegativeButton("Annuller",null).show();return;}
@@ -149,9 +172,12 @@ jobs:
           public class Monitor extends Service {
             public static volatile boolean running=false;
             public static volatile String state="Stoppet";
+            static final ArrayDeque<String> diagnostics=new ArrayDeque<>();
+            static synchronized void diagnostic(String s){if(diagnostics.size()>=60)diagnostics.removeFirst();diagnostics.addLast(new java.text.SimpleDateFormat("HH:mm:ss",Locale.ROOT).format(new java.util.Date())+" "+s);}
+            static synchronized String diagnosticText(){return diagnostics.isEmpty()?"Ingen hændelser endnu":android.text.TextUtils.join("\n",diagnostics);}
             final Handler h=new Handler(Looper.getMainLooper());
             PeerConnectionFactory factory; WebSocket ws; OkHttpClient client;
-            String key,peerId,failure,targetId; final String signalingToken=UUID.randomUUID().toString(); AudioManager audioManager; int previousAudioMode; boolean previousSpeaker; boolean routeChanged=false; boolean listening=false,receivedAudio=false; long listenStarted=0; Network lastNetwork; long retryAt=0; boolean rebuilding=false; Link data,media; DataChannel dc; AudioSource source; AudioTrack track;
+            String key,peerId,failure,targetId; String signalingToken=UUID.randomUUID().toString(); AudioManager audioManager; int previousAudioMode; boolean previousSpeaker; boolean routeChanged=false; boolean listening=false,receivedAudio=false; long listenStarted=0; Network lastNetwork; long retryAt=0; boolean rebuilding=false; Link data,media; DataChannel dc; AudioSource source; AudioTrack track;
             boolean approved=false,open=false,requestSent=false,remoteTrack=false; long last=0,requestAt=0,pingAt=0; String lastProblem=""; PowerManager.WakeLock wake;
             final int notice=41; final String channel="hundelytter_monitor_v8";
             public IBinder onBind(Intent i){return null;}
@@ -171,14 +197,14 @@ jobs:
               }catch(Exception e){fail("Monitor kunne ikke startes");}return START_NOT_STICKY;}
             Network activeNetwork(){ConnectivityManager cm=getSystemService(ConnectivityManager.class);Network n=cm.getActiveNetwork();NetworkCapabilities cap=n==null?null:cm.getNetworkCapabilities(n);return cap!=null&&cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)?n:null;}
             void resetSignaling(){rebuilding=true;open=false;WebSocket old=ws;ws=null;if(old!=null)old.cancel();end();rebuilding=false;}
-            void retry(String why){if(!running)return;resetSignaling();retryAt=SystemClock.elapsedRealtime()+5000L;lastProblem=why;show(why+" – prøver igen");}
-            void connectSignaling(){if(!running||client==null||lastNetwork==null)return;retryAt=0;listenStarted=SystemClock.elapsedRealtime();show(lastProblem.isEmpty()?"Forbinder – mikrofon slukket":"Prøver igen: "+lastProblem);
-              try{String url="wss://0.peerjs.com/peerjs?key=peerjs&id="+peerId+"&token="+signalingToken+"&version=1.5.5";
+            void retry(String why){if(!running)return;diagnostic("Genforbindelse: "+why);resetSignaling();retryAt=SystemClock.elapsedRealtime()+5000L;lastProblem=why;show(why+" – prøver igen");}
+            void connectSignaling(){if(!running||client==null||lastNetwork==null)return;retryAt=0;listenStarted=SystemClock.elapsedRealtime();if(listening){peerId=UUID.randomUUID().toString().replace("-","");signalingToken=UUID.randomUUID().toString();}show(lastProblem.isEmpty()?"Forbinder – mikrofon slukket":"Prøver igen: "+lastProblem);
+              try{diagnostic("Ny serverforbindelse");String url="wss://0.peerjs.com/peerjs?key=peerjs&id="+peerId+"&token="+signalingToken+"&version=1.5.5";
                 ws=client.newWebSocket(new Request.Builder().url(url).build(),new WebSocketListener(){
-                  public void onOpen(WebSocket w,Response response){h.post(()->{if(running&&ws==w)w.send(obj("type","HEARTBEAT").toString());});}
+                  public void onOpen(WebSocket w,Response response){h.post(()->{if(running&&ws==w){diagnostic("WebSocket HTTP "+response.code());w.send(obj("type","HEARTBEAT").toString());}});}
                   public void onMessage(WebSocket w,String msg){h.post(()->{if(running&&ws==w)message(msg);});}
                   public void onFailure(WebSocket w,Throwable e,Response r){h.post(()->{if(running&&ws==w)retry(r!=null?"Server svarer HTTP "+r.code():e instanceof java.net.UnknownHostException?"Servernavn kan ikke findes":e instanceof javax.net.ssl.SSLException?"Sikker serverforbindelse mislykkedes":e instanceof java.net.SocketTimeoutException?"Server svarer ikke i tide":"Serverforbindelse afbrudt");});}
-                  public void onClosing(WebSocket w,int c,String r){w.close(c,null);h.post(()->{if(running&&ws==w)retry("Server lukker ("+c+")"+(r==null||r.isEmpty()?"":": "+r.substring(0,Math.min(100,r.length()))));});}
+                  public void onClosing(WebSocket w,int c,String r){diagnostic("Server lukker: "+c+" "+(r==null?"":r.substring(0,Math.min(100,r.length()))));w.close(c,null);h.post(()->{if(running&&ws==w)retry("Server lukker ("+c+")"+(r==null||r.isEmpty()?"":": "+r.substring(0,Math.min(100,r.length()))));});}
                   public void onClosed(WebSocket w,int c,String r){h.post(()->{if(running&&ws==w)retry("Server afbrudt");});}
                 });
               }catch(Exception e){retry("Forbindelsesfejl");}}
@@ -189,9 +215,9 @@ jobs:
               if(online){if(listening){long now=SystemClock.elapsedRealtime();if(!receivedAudio&&now-listenStarted>90000){retry(!requestSent?"Datakanal ikke forbundet":!approved?"Ingen svar fra hjemmetelefon":media==null?"Ingen lydtilbud":"Lydkanal ikke forbundet");}else if(dc!=null&&dc.state()==DataChannel.State.OPEN){if(!approved&&now-requestAt>=2000){requestAt=now;if(sendControl("request",true))requestSent=true;}if(approved&&now-pingAt>=4000){pingAt=now;if(!sendControl("ping",false))retry("Datakanal afbrudt");}}}else if(data!=null&&SystemClock.elapsedRealtime()-last>(approved?30000:90000))end();if(++n%5==0)send(obj("type","HEARTBEAT"));}h.postDelayed(this,1000);}};
             static JSONObject obj(Object... a){JSONObject j=new JSONObject();try{for(int i=0;i<a.length;i+=2)j.put((String)a[i],a[i+1]);}catch(Exception e){throw new IllegalArgumentException(e);}return j;}
             void send(JSONObject j){if(ws!=null)ws.send(j.toString());}
-            void signal(String t,Link l,JSONObject payload){try{payload.put("type",l.type).put("connectionId",l.id);send(obj("type",t,"dst",l.dest,"payload",payload));}catch(Exception e){end();}}
+            void signal(String t,Link l,JSONObject payload){try{if(!t.equals("CANDIDATE"))diagnostic("Sender "+t+" ("+l.type+")");payload.put("type",l.type).put("connectionId",l.id);send(obj("type",t,"dst",l.dest,"payload",payload));}catch(Exception e){end();}}
             void fail(String s){if(!running)return;failure=s+" – monitor stoppet";state=failure;stopSelf();}
-            void message(String s){if(!running)return;try{JSONObject j=new JSONObject(s);String t=j.optString("type"),src=j.optString("src");JSONObject p=j.optJSONObject("payload");if(t.equals("OPEN")){open=true;if(listening)beginListening();else show("Klar – venter på lytning (mikrofon slukket)");return;}if(t.equals("ERROR")||t.equals("ID-TAKEN")||t.equals("INVALID-KEY")){String detail=p==null?"":p.optString("msg",p.optString("message",""));if(detail.length()>100)detail=detail.substring(0,100);retry(t.equals("ID-TAKEN")?"Telefon-ID optaget":t.equals("INVALID-KEY")?"Server afviser nøgle":"Serverfejl"+(detail.isEmpty()?"":": "+detail));return;}if(t.equals("LEAVE")||t.equals("EXPIRE")){if(data!=null&&data.dest.equals(src)){if(listening)retry(t.equals("EXPIRE")?"Hjemmetelefon svarer ikke":"Hjemmetelefon afbrudt");else end();}return;}if(p==null)return;String id=p.optString("connectionId");
+            void message(String s){if(!running)return;try{JSONObject j=new JSONObject(s);String t=j.optString("type"),src=j.optString("src");diagnostic("Serverbesked: "+t.replaceAll("[^A-Z_-]",""));JSONObject p=j.optJSONObject("payload");if(t.equals("OPEN")){open=true;if(listening)beginListening();else show("Klar – venter på lytning (mikrofon slukket)");return;}if(t.equals("ERROR")||t.equals("ID-TAKEN")||t.equals("INVALID-KEY")){String detail=p==null?"":p.optString("msg",p.optString("message",""));if(detail.length()>100)detail=detail.substring(0,100);retry(t.equals("ID-TAKEN")?"Telefon-ID optaget":t.equals("INVALID-KEY")?"Server afviser nøgle":"Serverfejl"+(detail.isEmpty()?"":": "+detail));return;}if(t.equals("LEAVE")||t.equals("EXPIRE")){if(data!=null&&data.dest.equals(src)){if(listening)retry(t.equals("EXPIRE")?"Hjemmetelefon svarer ikke":"Hjemmetelefon afbrudt");else end();}return;}if(p==null)return;String id=p.optString("connectionId");
               if(listening&&t.equals("OFFER")&&p.optString("type").equals("media")&&requestSent&&targetId.equals(src)&&media==null){media=new Link(src,id,"media");media.remote(p.getJSONObject("sdp"),true);return;}
               if(!listening&&t.equals("OFFER")&&p.optString("type").equals("data")&&data==null&&open){last=SystemClock.elapsedRealtime();data=new Link(src,id,"data");data.remote(p.getJSONObject("sdp"),true);return;}
               Link l=data!=null&&data.id.equals(id)&&data.dest.equals(src)?data:media!=null&&media.id.equals(id)&&media.dest.equals(src)?media:null;if(l==null)return;
@@ -235,8 +261,8 @@ jobs:
         run: |
           cd enkel
           gradle assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Hundelytter-Enkel-V8.3.apk
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Hundelytter-Enkel-V8.4.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Hundelytter-Enkel-V8.3
-          path: enkel/app/build/outputs/apk/debug/Hundelytter-Enkel-V8.3.apk
+          name: Hundelytter-Enkel-V8.4
+          path: enkel/app/build/outputs/apk/debug/Hundelytter-Enkel-V8.4.apk
