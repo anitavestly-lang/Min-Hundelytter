@@ -1,4 +1,4 @@
-name: Byg Hundelytter Hjemme V8.7
+name: Byg Dog Listener Hjemme V8.7.1
 on:
   workflow_dispatch:
   push:
@@ -36,8 +36,8 @@ jobs:
                   applicationId 'dk.hundelytter.nativeaudio.hjemme.v87'
                   minSdk 23
                   targetSdk 34
-                  versionCode 15
-                  versionName '8.7-hjemme'
+                  versionCode 16
+                  versionName '8.7.1-hjemme'
               }
           }
           dependencies {
@@ -56,7 +56,7 @@ jobs:
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
             <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
             <uses-permission android:name="android.permission.WAKE_LOCK"/>
-            <application android:label="Hundelytter Hjemme 8.7" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
+            <application android:label="Dog Listener" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true">
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
               </activity>
@@ -103,7 +103,7 @@ jobs:
             int dp(float x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
             TextView label(String t,int size){TextView v=new TextView(this);v.setText(t);v.setTextSize(size);v.setTextColor(Color.WHITE);v.setGravity(Gravity.CENTER);v.setPadding(0,dp(8),0,dp(8));layout.addView(v);return v;}
             Button button(String t,int color,Runnable action){Button b=new Button(this);b.setText(t);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setTextSize(24);b.setMinHeight(dp(68));b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(8),0,dp(8));layout.addView(b,lp);b.setOnClickListener(v->action.run());return b;}
-            void render(){start=stop=settings=null;status=null;ScrollView sc=new ScrollView(this);sc.setFillViewport(true);layout=new LinearLayout(this);layout.setOrientation(1);layout.setGravity(Gravity.CENTER_HORIZONTAL);layout.setPadding(dp(20),dp(32),dp(20),dp(24));layout.setBackgroundColor(Color.rgb(41,24,64));sc.addView(layout);setContentView(sc);label("Hundelytter Hjemme 8.7",32);
+            void render(){start=stop=settings=null;status=null;ScrollView sc=new ScrollView(this);sc.setFillViewport(true);layout=new LinearLayout(this);layout.setOrientation(1);layout.setGravity(Gravity.CENTER_HORIZONTAL);layout.setPadding(dp(20),dp(32),dp(20),dp(24));layout.setBackgroundColor(Color.rgb(41,24,64));sc.addView(layout);setContentView(sc);TextView heading=label("Dog Listener",36);heading.setTypeface(android.graphics.Typeface.create("serif",android.graphics.Typeface.BOLD));heading.setLetterSpacing(0.035f);heading.setTextColor(0xfff5e7ff);
               if(role.isEmpty()){label("Vælg denne telefons rolle",23);button("HJEMMETELEFON",0xff65448f,()->chooseHome());button("LYTTETELEFON",0xff65448f,()->enterCode(false));return;}
               boolean listen=role.equals("listen");label(listen?"Lyttetelefon":"Hjemmetelefon",22);
               if(listen)start=button("LYT",0xff24754b,()->startMonitor());
@@ -160,7 +160,7 @@ jobs:
             final int notice=41; final String channel="hundelytter_monitor_v8";
             public IBinder onBind(Intent i){return null;}
             void show(String s){if(s.equals(state))return;state=s;if(running)getSystemService(NotificationManager.class).notify(notice,notification(s));}
-            Notification notification(String s){Intent i=new Intent(this,Monitor.class).setAction("STOP");PendingIntent stop=PendingIntent.getService(this,1,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,channel):new Notification.Builder(this);return b.setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle(listening?"Hundelytter – lytter":"Hundelytter – hjemmetelefon").setContentText(s).setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(true).setOnlyAlertOnce(true).addAction(android.R.drawable.ic_menu_close_clear_cancel,"STOP",stop).build();}
+            Notification notification(String s){Intent i=new Intent(this,Monitor.class).setAction("STOP");PendingIntent stop=PendingIntent.getService(this,1,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,channel):new Notification.Builder(this);return b.setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle(listening?"Hundelytter – lytter":"Dog Listener – hjemmetelefon").setContentText(s).setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(true).setOnlyAlertOnce(true).addAction(android.R.drawable.ic_menu_close_clear_cancel,"STOP",stop).build();}
             public int onStartCommand(Intent i,int flags,int id){if(i==null||"STOP".equals(i.getAction())){stopSelf();return START_NOT_STICKY;}if(running)return START_NOT_STICKY;
               listening=i.getBooleanExtra("listening",false);key=i.getStringExtra("code");if(!MainActivity.validCode(key)){state="Kode mangler";stopSelf();return START_NOT_STICKY;}
               NotificationManager nm=getSystemService(NotificationManager.class);if(Build.VERSION.SDK_INT>=26){nm.createNotificationChannel(new NotificationChannel(channel,"Hundelytter synlig status",NotificationManager.IMPORTANCE_LOW));if(nm.getNotificationChannel(channel).getImportance()==NotificationManager.IMPORTANCE_NONE){stopSelf();return START_NOT_STICKY;}}
@@ -239,8 +239,8 @@ jobs:
         run: |
           cd enkel
           gradle assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Hundelytter-Hjemme-V8.7.apk
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Dog-Listener-V8.7.1.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Hundelytter-Hjemme-V8.7
-          path: enkel/app/build/outputs/apk/debug/Hundelytter-Hjemme-V8.7.apk
+          name: Dog-Listener-V8.7.1
+          path: enkel/app/build/outputs/apk/debug/Dog-Listener-V8.7.1.apk
